@@ -1,0 +1,109 @@
+{
+  "num_nodes": 10,
+  "min_neighbors": 2,
+  "max_neighbors": 2,
+  "nodes": [
+    {
+      "id": "n1",
+      "resources": [
+        "r1"
+      ]
+    },
+    {
+      "id": "n2",
+      "resources": [
+        "r2"
+      ]
+    },
+    {
+      "id": "n3",
+      "resources": [
+        "r3"
+      ]
+    },
+    {
+      "id": "n4",
+      "resources": [
+        "r4"
+      ]
+    },
+    {
+      "id": "n5",
+      "resources": [
+        "r5"
+      ]
+    },
+    {
+      "id": "n6",
+      "resources": [
+        "r6"
+      ]
+    },
+    {
+      "id": "n7",
+      "resources": [
+        "r7"
+      ]
+    },
+    {
+      "id": "n8",
+      "resources": [
+        "r8"
+      ]
+    },
+    {
+      "id": "n9",
+      "resources": [
+        "r9"
+      ]
+    },
+    {
+      "id": "n10",
+      "resources": [
+        "r10"
+      ]
+    }
+  ],
+  "edges": [
+    [
+      "n1",
+      "n2"
+    ],
+    [
+      "n2",
+      "n3"
+    ],
+    [
+      "n3",
+      "n4"
+    ],
+    [
+      "n4",
+      "n5"
+    ],
+    [
+      "n5",
+      "n6"
+    ],
+    [
+      "n6",
+      "n7"
+    ],
+    [
+      "n7",
+      "n8"
+    ],
+    [
+      "n8",
+      "n9"
+    ],
+    [
+      "n9",
+      "n10"
+    ],
+    [
+      "n10",
+      "n1"
+    ]
+  ]
+}

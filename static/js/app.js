@@ -1,0 +1,686 @@
+/* =====================================================================
+   Simulador P2P - logica da interface
+   ---------------------------------------------------------------------
+   Responsabilidades:
+     * carregar configuracoes / gerar redes via API Flask
+     * desenhar o grafo com vis-network
+     * executar buscas e animar os eventos (mensagens, backtrack, resposta)
+     * manter os contadores e o log sincronizados com a animacao
+   ===================================================================== */
+
+const $ = (id) => document.getElementById(id);
+
+const NODE_STATE = {
+  default: { background: "#1b2540", border: "#33436b" },
+  origin: { background: "#16324f", border: "#4da3ff" },
+  visited: { background: "#2a2350", border: "#8b7bff" },
+  found: { background: "#153a2a", border: "#3ddc84" },
+};
+
+const KIND_COLOR = {
+  request: "#4da3ff",
+  backtrack: "#ffb020",
+  response: "#3ddc84",
+};
+
+const KIND_TRAIL = {
+  request: "rgba(77,163,255,0.5)",
+  backtrack: "rgba(255,176,32,0.5)",
+  response: "rgba(61,220,132,0.55)",
+};
+
+const state = {
+  config: null,
+  network: null,
+  nodes: null,
+  edges: null,
+  result: null,
+  events: [],
+  index: 0,
+  playing: false,
+  busy: false,
+  token: 0,
+  speedMs: 460,
+  messages: 0,
+  involved: new Set(),
+  foundNode: null,
+  origin: null,
+};
+
+/* ---------------------------------------------------------------------
+   Utilidades
+   --------------------------------------------------------------------- */
+function edgeId(a, b) {
+  return [a, b].sort().join("|");
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.errors ? data.errors.join(" ") : data.error;
+    throw new Error(detail || `Erro ${response.status}`);
+  }
+  return data;
+}
+
+function toast(message, info = false) {
+  const el = $("toast");
+  el.textContent = message;
+  el.classList.toggle("info", info);
+  el.classList.add("show");
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => el.classList.remove("show"), 3600);
+}
+
+/* ---------------------------------------------------------------------
+   Carregamento de redes
+   --------------------------------------------------------------------- */
+async function loadConfigList() {
+  try {
+    const configs = await api("/api/configs");
+    const select = $("configSelect");
+    select.innerHTML = "";
+    for (const cfg of configs) {
+      const option = document.createElement("option");
+      option.value = cfg.name;
+      option.textContent = cfg.label;
+      select.appendChild(option);
+    }
+    if (configs.length) {
+      await loadConfig(configs[0].name);
+    }
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function loadConfig(name) {
+  try {
+    const data = await api(`/api/config/${encodeURIComponent(name)}`);
+    setNetwork(data.network, data.name);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function generateNetwork() {
+  const body = {
+    num_nodes: Number($("genNodes").value) || 12,
+    num_resources: Number($("genResources").value) || undefined,
+    min_neighbors: Number($("genMin").value) || 2,
+    max_neighbors: Number($("genMax").value) || 3,
+    seed: $("genSeed").value === "" ? null : Number($("genSeed").value),
+  };
+  try {
+    const data = await api("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    setNetwork(data.network, "rede gerada");
+    toast("Rede aleatoria gerada e validada.", true);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Construcao do grafo (vis-network)
+   --------------------------------------------------------------------- */
+function setNetwork(config, name) {
+  state.config = config;
+  cancelPlayback();
+  resetResults();
+
+  populateSelectors(config);
+  updateNetworkInfo(config);
+  drawGraph(config);
+
+  $("emptyState").classList.add("hidden");
+  $("statTtl").textContent = $("ttlInput").value;
+  logLine("info", `Rede "${name || "atual"}" carregada: ${config.nodes.length} nos.`);
+}
+
+function populateSelectors(config) {
+  const originSelect = $("originSelect");
+  const resourceSelect = $("resourceSelect");
+
+  originSelect.innerHTML = "";
+  for (const node of config.nodes) {
+    const option = document.createElement("option");
+    option.value = node.id;
+    option.textContent = node.id;
+    originSelect.appendChild(option);
+  }
+
+  const resources = [];
+  for (const node of config.nodes) {
+    for (const resource of node.resources) resources.push(resource);
+  }
+  resources.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+  resourceSelect.innerHTML = "";
+  for (const resource of resources) {
+    const option = document.createElement("option");
+    option.value = resource;
+    option.textContent = resource;
+    resourceSelect.appendChild(option);
+  }
+
+  // Por padrao, escolhe um recurso que NAO esteja na origem, para que a
+  // busca realmente percorra a rede.
+  const originNode = config.nodes.find((node) => node.id === originSelect.value);
+  if (originNode) {
+    const away = resources.find((resource) => !originNode.resources.includes(resource));
+    if (away) resourceSelect.value = away;
+  }
+}
+
+function updateNetworkInfo(config) {
+  const resources = config.nodes.reduce((acc, n) => acc + n.resources.length, 0);
+  $("infoNodes").textContent = config.nodes.length;
+  $("infoEdges").textContent = config.edges.length;
+  $("infoResources").textContent = resources;
+  $("infoDegree").textContent = `${config.min_neighbors} / ${config.max_neighbors}`;
+}
+
+function drawGraph(config) {
+  if (state.network) {
+    state.network.destroy();
+    state.network = null;
+  }
+
+  const nodes = config.nodes.map((node) => ({
+    id: node.id,
+    label: node.id,
+    title: `Recursos: ${node.resources.join(", ")}`,
+    shape: "dot",
+    size: 22,
+    borderWidth: 2,
+    color: {
+      background: NODE_STATE.default.background,
+      border: NODE_STATE.default.border,
+      highlight: { background: "#243354", border: "#5a7ab0" },
+    },
+    font: { color: "#e6edf7", size: 14, face: "Segoe UI, sans-serif" },
+  }));
+
+  const edges = config.edges.map(([a, b]) => ({
+    id: edgeId(a, b),
+    from: a,
+    to: b,
+    color: { color: "#2a3654", highlight: "#3f5480", hover: "#3f5480" },
+    width: 2,
+    smooth: false,
+  }));
+
+  state.nodes = new vis.DataSet(nodes);
+  state.edges = new vis.DataSet(edges);
+
+  const options = {
+    autoResize: true,
+    interaction: { hover: true, tooltipDelay: 150 },
+    physics: {
+      barnesHut: {
+        gravitationalConstant: -9000,
+        springLength: 130,
+        springConstant: 0.05,
+        damping: 0.4,
+      },
+      stabilization: { iterations: 300, fit: true },
+    },
+    edges: { selectionWidth: 1.5 },
+    nodes: { shadow: { enabled: true, color: "rgba(0,0,0,0.35)", size: 8 } },
+  };
+
+  state.network = new vis.Network($("network"), { nodes: state.nodes, edges: state.edges }, options);
+
+  // Congela o layout apos estabilizar para que a animacao use posicoes fixas.
+  state.network.once("stabilizationIterationsDone", () => {
+    if (state.network) state.network.setOptions({ physics: false });
+  });
+}
+
+/* ---------------------------------------------------------------------
+   Estados visuais
+   --------------------------------------------------------------------- */
+function setNodeState(id, name) {
+  const color = NODE_STATE[name] || NODE_STATE.default;
+  state.nodes.update({
+    id,
+    color: {
+      background: color.background,
+      border: color.border,
+      highlight: { background: color.background, border: color.border },
+    },
+    borderWidth: name === "default" ? 2 : 4,
+  });
+}
+
+function markVisited(id) {
+  if (id === state.foundNode || id === state.origin) return;
+  setNodeState(id, "visited");
+}
+
+function resetVisuals() {
+  if (!state.nodes) return;
+  for (const node of state.nodes.get()) setNodeState(node.id, "default");
+  for (const edge of state.edges.get()) {
+    state.edges.update({
+      id: edge.id,
+      color: { color: "#2a3654", highlight: "#3f5480", hover: "#3f5480" },
+      width: 2,
+    });
+  }
+  document.querySelectorAll(".packet").forEach((el) => el.remove());
+}
+
+function trailEdge(a, b, kind) {
+  state.edges.update({
+    id: edgeId(a, b),
+    color: { color: KIND_TRAIL[kind], highlight: KIND_TRAIL[kind], hover: KIND_TRAIL[kind] },
+    width: 3,
+  });
+}
+
+/* ---------------------------------------------------------------------
+   Animacao de um pacote viajando por uma aresta
+   --------------------------------------------------------------------- */
+function animatePacket(from, to, kind) {
+  return new Promise((resolve) => {
+    if (!state.network || from === to) {
+      resolve();
+      return;
+    }
+
+    const token = state.token;
+    const positions = state.network.getPositions([from, to]);
+    if (!positions[from] || !positions[to]) {
+      resolve();
+      return;
+    }
+
+    const p1 = state.network.canvasToDOM(positions[from]);
+    const p2 = state.network.canvasToDOM(positions[to]);
+    const color = KIND_COLOR[kind];
+
+    const dot = document.createElement("div");
+    dot.className = "packet";
+    dot.style.background = color;
+    dot.style.boxShadow = `0 0 14px ${color}, 0 0 4px #fff`;
+    dot.style.left = `${p1.x}px`;
+    dot.style.top = `${p1.y}px`;
+    $("network").appendChild(dot);
+
+    // Destaca a aresta enquanto a mensagem viaja.
+    state.edges.update({
+      id: edgeId(from, to),
+      color: { color, highlight: color, hover: color },
+      width: 6,
+    });
+
+    const duration = Math.max(80, state.speedMs);
+    const start = performance.now();
+
+    function frame(now) {
+      if (token !== state.token) {
+        dot.remove();
+        resolve();
+        return;
+      }
+      const t = Math.min(1, (now - start) / duration);
+      const x = p1.x + (p2.x - p1.x) * t;
+      const y = p1.y + (p2.y - p1.y) * t;
+      dot.style.left = `${x}px`;
+      dot.style.top = `${y}px`;
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        dot.remove();
+        if (token === state.token) trailEdge(from, to, kind);
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+/* ---------------------------------------------------------------------
+   Execucao / animacao de uma busca
+   --------------------------------------------------------------------- */
+async function runSearch() {
+  if (!state.config) {
+    toast("Carregue uma rede primeiro.");
+    return;
+  }
+
+  cancelPlayback();
+  resetVisuals();
+  resetCounters();
+
+  const body = {
+    network: state.config,
+    node_id: $("originSelect").value,
+    resource_id: $("resourceSelect").value,
+    ttl: Number($("ttlInput").value) || 0,
+    algorithm: $("algoSelect").value,
+    seed: $("seedInput").value === "" ? null : Number($("seedInput").value),
+  };
+
+  setStatus("searching", "Executando busca…");
+
+  let result;
+  try {
+    result = await api("/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    setStatus("idle", "Aguardando busca");
+    toast(error.message);
+    return;
+  }
+
+  state.result = result;
+  state.events = result.events;
+  state.index = 0;
+  state.origin = result.origin;
+  state.foundNode = result.location;
+
+  // Destaca origem.
+  setNodeState(result.origin, "origin");
+  state.involved.add(result.origin);
+  updateCounterDisplay();
+
+  $("statTtl").textContent = result.ttl;
+  $("eventLog").innerHTML = "";
+  logLine(
+    "info",
+    `Busca por "${result.resource}" a partir de ${result.origin} ` +
+      `(${algoLabel(result.algorithm)}, TTL ${result.ttl}).`
+  );
+
+  updateProgress();
+  state.playing = true;
+  updatePlayButton();
+  playLoop(state.token);
+}
+
+async function playLoop(token) {
+  while (state.playing && token === state.token && state.index < state.events.length) {
+    await animateEvent(state.events[state.index]);
+    if (token !== state.token) return;
+    state.index += 1;
+    updateProgress();
+  }
+  if (token !== state.token) return;
+  if (state.index >= state.events.length) {
+    state.playing = false;
+    updatePlayButton();
+    finalize();
+  }
+}
+
+async function animateEvent(event) {
+  switch (event.type) {
+    case "request":
+      await animatePacket(event.from, event.to, "request");
+      state.messages += 1;
+      state.involved.add(event.to);
+      markVisited(event.to);
+      updateCounterDisplay();
+      logLine("req", `${event.from} → ${event.to} · requisição (TTL ${event.ttl})`);
+      break;
+
+    case "backtrack":
+      await animatePacket(event.from, event.to, "backtrack");
+      state.messages += 1;
+      state.involved.add(event.to);
+      markVisited(event.to);
+      updateCounterDisplay();
+      logLine("back", `${event.from} ↺ ${event.to} · backtrack`);
+      break;
+
+    case "response":
+      await animatePacket(event.from, event.to, "response");
+      state.messages += 1;
+      markVisited(event.from);
+      updateCounterDisplay();
+      logLine("resp", `${event.from} → ${event.to} · resposta ao pedido`);
+      break;
+
+    case "found":
+      state.foundNode = event.node;
+      state.involved.add(event.node);
+      setNodeState(event.node, "found");
+      updateCounterDisplay();
+      logLine("found", `Recurso "${event.resource}" encontrado em ${event.node}.`);
+      break;
+
+    default:
+      break;
+  }
+}
+
+function finalize() {
+  if (!state.result) return;
+  const result = state.result;
+
+  state.messages = result.messages;
+  state.involved = new Set(result.nodes_involved);
+  updateCounterDisplay();
+  $("statLocation").textContent = result.location || "—";
+
+  if (result.found) {
+    setStatus("found", `Encontrado em ${result.location}`);
+  } else {
+    setStatus("notfound", "Não encontrado");
+  }
+
+  renderPath(result.path, result.found);
+  logLine(
+    "info",
+    `Fim: ${result.messages} mensagens, ${result.nodes_involved_count} nós envolvidos.`
+  );
+}
+
+function cancelPlayback() {
+  state.token += 1;
+  state.playing = false;
+  updatePlayButton();
+}
+
+function resetResults() {
+  state.result = null;
+  state.events = [];
+  state.index = 0;
+  state.foundNode = null;
+  state.origin = null;
+  resetVisuals();
+  resetCounters();
+  setStatus("idle", "Aguardando busca");
+  $("statLocation").textContent = "—";
+  $("statTtl").textContent = "—";
+  $("pathChips").innerHTML = '<span class="muted">—</span>';
+  $("eventLog").innerHTML = '<div class="muted">Nenhuma busca executada.</div>';
+  updateProgress();
+}
+
+function resetCounters() {
+  state.messages = 0;
+  state.involved = new Set();
+  updateCounterDisplay();
+}
+
+function updateCounterDisplay() {
+  $("statMessages").textContent = state.messages;
+  $("statNodes").textContent = state.involved.size;
+}
+
+/* ---------------------------------------------------------------------
+   Controles de reproducao
+   --------------------------------------------------------------------- */
+function togglePlay() {
+  if (!state.events.length) return;
+
+  if (state.index >= state.events.length) {
+    // Recomeca do zero.
+    cancelPlayback();
+    resetVisuals();
+    resetCounters();
+    state.index = 0;
+    state.foundNode = state.result ? state.result.location : null;
+    if (state.origin) {
+      setNodeState(state.origin, "origin");
+      state.involved.add(state.origin);
+      updateCounterDisplay();
+    }
+    $("eventLog").innerHTML = "";
+    state.playing = true;
+    updatePlayButton();
+    playLoop(state.token);
+    return;
+  }
+
+  if (state.playing) {
+    state.playing = false;
+    updatePlayButton();
+    return;
+  }
+
+  state.playing = true;
+  updatePlayButton();
+  playLoop(state.token);
+}
+
+async function stepOnce() {
+  if (state.playing || !state.events.length) return;
+  if (state.index >= state.events.length) return;
+  state.playing = false;
+  const token = state.token;
+  await animateEvent(state.events[state.index]);
+  if (token !== state.token) return;
+  state.index += 1;
+  updateProgress();
+  if (state.index >= state.events.length) finalize();
+}
+
+function restartAnimation() {
+  if (!state.events.length) return;
+  cancelPlayback();
+  resetVisuals();
+  resetCounters();
+  state.index = 0;
+  state.foundNode = state.result ? state.result.location : null;
+  if (state.origin) {
+    setNodeState(state.origin, "origin");
+    state.involved.add(state.origin);
+  }
+  updateCounterDisplay();
+  $("eventLog").innerHTML = "";
+  setStatus("searching", "Executando busca…");
+  updateProgress();
+}
+
+function updatePlayButton() {
+  $("playPauseBtn").textContent = state.playing ? "⏸" : "▶";
+}
+
+function updateProgress() {
+  $("progressText").textContent = `${state.index} / ${state.events.length}`;
+}
+
+/* ---------------------------------------------------------------------
+   Resultado / log
+   --------------------------------------------------------------------- */
+function setStatus(kind, text) {
+  const badge = $("statusBadge");
+  badge.className = `status-badge ${kind}`;
+  badge.textContent = text;
+}
+
+function renderPath(path, found) {
+  const container = $("pathChips");
+  container.innerHTML = "";
+  if (!path || !path.length) {
+    container.innerHTML = '<span class="muted">—</span>';
+    return;
+  }
+  path.forEach((node, i) => {
+    if (i > 0) {
+      const arrow = document.createElement("span");
+      arrow.className = "chip arrow";
+      arrow.textContent = "→";
+      container.appendChild(arrow);
+    }
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    if (found && i === path.length - 1) chip.classList.add("found-chip");
+    chip.textContent = node;
+    container.appendChild(chip);
+  });
+}
+
+function logLine(kind, text) {
+  const log = $("eventLog");
+  const placeholder = log.querySelector(".muted");
+  if (placeholder) log.innerHTML = "";
+
+  const line = document.createElement("div");
+  line.className = "log-line";
+
+  const tag = document.createElement("span");
+  tag.className = `tag ${kind}`;
+  const tags = { req: "REQ", back: "BACK", resp: "RESP", found: "OK", info: "··" };
+  tag.textContent = tags[kind] || "··";
+
+  const message = document.createElement("span");
+  message.textContent = text;
+
+  line.appendChild(tag);
+  line.appendChild(message);
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function algoLabel(algo) {
+  return algo === "random_walk" ? "random walk" : "flooding";
+}
+
+/* ---------------------------------------------------------------------
+   Inicializacao
+   --------------------------------------------------------------------- */
+function bindEvents() {
+  $("loadConfigBtn").addEventListener("click", () => loadConfig($("configSelect").value));
+  $("generateBtn").addEventListener("click", generateNetwork);
+  $("searchBtn").addEventListener("click", runSearch);
+  $("resetBtn").addEventListener("click", () => {
+    cancelPlayback();
+    resetResults();
+  });
+
+  $("playPauseBtn").addEventListener("click", togglePlay);
+  $("stepBtn").addEventListener("click", stepOnce);
+  $("restartBtn").addEventListener("click", restartAnimation);
+
+  $("speedRange").addEventListener("input", (event) => {
+    const value = Number(event.target.value);
+    state.speedMs = 1000 - value * 90;
+  });
+
+  window.addEventListener("resize", () => {
+    if (state.network) state.network.redraw();
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  state.speedMs = 1000 - Number($("speedRange").value) * 90;
+  bindEvents();
+  loadConfigList();
+});
