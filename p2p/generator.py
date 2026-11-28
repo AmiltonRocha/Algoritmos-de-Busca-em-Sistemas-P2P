@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 
-from .network import Network
+from .network import MAX_NEIGHBORS_RULE, MIN_NEIGHBORS_RULE, Network
 
 
 def generate_network(
@@ -21,10 +21,25 @@ def generate_network(
     seed: int | None = None,
 ) -> dict:
     """Gera e valida uma rede aleatoria, devolvendo o formato canonico."""
-    num_nodes = max(2, int(num_nodes))
-    min_neighbors = max(1, int(min_neighbors))
-    max_neighbors = max(min_neighbors, int(max_neighbors))
+    num_nodes = max(3, int(num_nodes))
+    min_neighbors = int(min_neighbors)
+    max_neighbors = int(max_neighbors)
+
+    if min_neighbors < MIN_NEIGHBORS_RULE:
+        raise ValueError(
+            f"min_neighbors deve ser pelo menos {MIN_NEIGHBORS_RULE} "
+            "(regra do trabalho: de 2 a 3 vizinhos)."
+        )
+    if max_neighbors > MAX_NEIGHBORS_RULE:
+        raise ValueError(
+            f"max_neighbors deve ser no maximo {MAX_NEIGHBORS_RULE} "
+            "(regra do trabalho: de 2 a 3 vizinhos)."
+        )
+    if max_neighbors < min_neighbors:
+        raise ValueError("max_neighbors deve ser maior ou igual a min_neighbors.")
+
     max_neighbors = min(max_neighbors, num_nodes - 1)
+    min_neighbors = min(min_neighbors, max_neighbors)
 
     if num_resources is None:
         num_resources = num_nodes * 2

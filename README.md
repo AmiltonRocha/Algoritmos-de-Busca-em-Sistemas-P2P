@@ -60,11 +60,7 @@ AV3 Nabot Trabalho 7/
 │   └── generator.py           # Gerador de redes aleatórias válidas
 │
 ├── configs/                   # Redes de exemplo prontas para apresentar
-│   ├── rede_pequena.json      # 6 nós
-│   ├── rede_media.json        # 12 nós
-│   ├── rede_grande.json       # 24 nós
-│   ├── rede_densa.json        # 16 nós com grau mínimo 3
-│   └── anel_10.json           # Anel/ciclo de 10 nós (grau 2)
+│   └── anel_12.json           # Anel/ciclo de 12 nós (cada nó com grau 2)
 │
 ├── templates/
 │   └── index.html             # Página única da interface
@@ -138,11 +134,17 @@ Se qualquer regra falhar, a interface exibe o erro e não permite buscar:
 
 1. **Rede conexa** — existe caminho entre qualquer par de nós (BFS).
 2. **Grau dos nós** — cada nó tem entre `min_neighbors` e `max_neighbors`
-   vizinhos.
+   vizinhos, e esses parâmetros devem respeitar a **regra do trabalho:
+   mínimo 2 e máximo 3 vizinhos por nó** (`min_neighbors >= 2` e
+   `max_neighbors <= 3`). Ou seja, é rejeitada qualquer rede com nó de grau 1
+   ou de grau 4+.
 3. **Nenhum nó sem recursos**.
 4. **Sem auto-arestas** (nó ligado a ele mesmo).
 5. Extras: `num_nodes` coerente com os nós encontrados, `min <= max`,
    `max <= num_nodes - 1` e **IDs de recursos únicos**.
+
+> As configurações de exemplo em `configs/` e o gerador de redes aleatórias já
+> produzem apenas redes com grau entre 2 e 3.
 
 ---
 
@@ -275,9 +277,9 @@ No random walk, o **backtrack não consome TTL** (é um retorno, não avanço).
 
 ## 7. Como usar a interface (roteiro de apresentação)
 
-1. **Carregar a rede** — escolha uma configuração (ex.: *Rede Media*) e clique
+1. **Carregar a rede** — a configuração **Anel 12** já vem selecionada; clique
    em **Carregar configuração**. O grafo aparece e o painel mostra nós,
-   arestas, recursos e limites de vizinhança.
+   arestas, recursos e limites de vizinhança (2 a 3 por nó).
 2. **Gerar topologia nova** (opcional) — abra **Gerar rede aleatória**, ajuste
    número de nós e graus e clique em **Gerar rede**.
 3. **Escolher a busca** — selecione o nó de origem, o recurso, o algoritmo
@@ -296,7 +298,8 @@ Sugestão de comparação para os slides/demonstração:
 
 - mesma rede e mesmo recurso, variando **flooding × random walk**;
 - variando o **TTL** (mostra quando a busca deixa de encontrar);
-- variando a **topologia** (anel × rede densa) e o **tamanho** da rede.
+- usando **Gerar rede aleatória** para criar outras topologias (sempre com 2 a 3
+  vizinhos por nó) e comparar com o anel.
 
 ---
 
@@ -336,12 +339,12 @@ from p2p.parser import load_config_file
 from p2p.network import Network
 from p2p.algorithms import flooding, random_walk
 
-config = load_config_file("configs/rede_media.json")
+config = load_config_file("configs/anel_12.json")
 network = Network.from_config(config)
 
 print(network.validate())            # [] significa rede válida
 
-resultado = random_walk(network, "n1", "r9", ttl=5, seed=1)
+resultado = random_walk(network, "n1", "r9", ttl=8, seed=1)
 print(resultado.found, resultado.location)
 print(resultado.messages, len(resultado.nodes_involved))
 print(resultado.path)

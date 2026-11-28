@@ -15,6 +15,11 @@ class NetworkError(Exception):
     """Erro fatal ao construir uma rede a partir de uma configuracao."""
 
 
+# Regra fixa do trabalho: cada no deve ter entre 2 e 3 vizinhos.
+MIN_NEIGHBORS_RULE = 2
+MAX_NEIGHBORS_RULE = 3
+
+
 @dataclass
 class Node:
     """Um no (computador) da rede P2P."""
@@ -122,8 +127,17 @@ class Network:
                 f"mas foram encontrados {len(self.nodes)} nos."
             )
 
-        if self.min_neighbors < 1:
-            errors.append("min_neighbors deve ser pelo menos 1.")
+        if self.min_neighbors < MIN_NEIGHBORS_RULE:
+            errors.append(
+                f"min_neighbors deve ser pelo menos {MIN_NEIGHBORS_RULE} "
+                "(regra do trabalho: de 2 a 3 vizinhos)."
+            )
+
+        if self.max_neighbors > MAX_NEIGHBORS_RULE:
+            errors.append(
+                f"max_neighbors deve ser no maximo {MAX_NEIGHBORS_RULE} "
+                "(regra do trabalho: de 2 a 3 vizinhos)."
+            )
 
         if self.max_neighbors < self.min_neighbors:
             errors.append(

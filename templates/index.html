@@ -36,6 +36,7 @@
           <select id="configSelect"></select>
         </label>
         <button id="loadConfigBtn" class="btn primary">Carregar configuração</button>
+        <p class="rule-note">Regra do trabalho: cada nó tem de 2 a 3 vizinhos.</p>
       </section>
 
       <details class="panel-section collapsible">
@@ -43,8 +44,8 @@
         <div class="grid2">
           <label class="field"><span>Nós</span><input id="genNodes" type="number" value="12" min="3" max="40" /></label>
           <label class="field"><span>Recursos</span><input id="genResources" type="number" value="24" min="1" max="200" /></label>
-          <label class="field"><span>Mín. vizinhos</span><input id="genMin" type="number" value="2" min="1" max="8" /></label>
-          <label class="field"><span>Máx. vizinhos</span><input id="genMax" type="number" value="3" min="1" max="8" /></label>
+          <label class="field"><span>Mín. vizinhos</span><input id="genMin" type="number" value="2" min="2" max="3" /></label>
+          <label class="field"><span>Máx. vizinhos</span><input id="genMax" type="number" value="3" min="2" max="3" /></label>
           <label class="field full"><span>Seed (opcional)</span><input id="genSeed" type="number" placeholder="aleatória" /></label>
         </div>
         <button id="generateBtn" class="btn">Gerar rede</button>
@@ -68,7 +69,7 @@
           </select>
         </label>
         <div class="grid2">
-          <label class="field"><span>TTL</span><input id="ttlInput" type="number" value="5" min="0" max="50" /></label>
+          <label class="field"><span>TTL</span><input id="ttlInput" type="number" value="8" min="0" max="50" /></label>
           <label class="field"><span>Seed (opcional)</span><input id="seedInput" type="number" placeholder="aleatória" /></label>
         </div>
         <button id="searchBtn" class="btn primary">Iniciar busca</button>

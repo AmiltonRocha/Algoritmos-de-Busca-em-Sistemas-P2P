@@ -263,6 +263,17 @@ select option {
   cursor: not-allowed;
 }
 
+.rule-note {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--blue);
+  background: rgba(77, 163, 255, 0.08);
+  border: 1px solid rgba(77, 163, 255, 0.22);
+  border-radius: 9px;
+}
+
 .collapsible summary {
   display: flex;
   align-items: center;

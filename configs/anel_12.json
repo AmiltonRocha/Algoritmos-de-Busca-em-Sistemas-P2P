@@ -1,5 +1,5 @@
 {
-  "num_nodes": 10,
+  "num_nodes": 12,
   "min_neighbors": 2,
   "max_neighbors": 2,
   "nodes": [
@@ -12,7 +12,7 @@
     {
       "id": "n2",
       "resources": [
-        "r2"
+        "r7"
       ]
     },
     {
@@ -30,37 +30,49 @@
     {
       "id": "n5",
       "resources": [
-        "r5"
+        "r11"
       ]
     },
     {
       "id": "n6",
       "resources": [
-        "r6"
+        "r5"
       ]
     },
     {
       "id": "n7",
       "resources": [
-        "r7"
+        "r8"
       ]
     },
     {
       "id": "n8",
       "resources": [
-        "r8"
+        "r12"
       ]
     },
     {
       "id": "n9",
       "resources": [
-        "r9"
+        "r10"
       ]
     },
     {
       "id": "n10",
       "resources": [
-        "r10"
+        "r9"
+      ]
+    },
+    {
+      "id": "n11",
+      "resources": [
+        "r6"
+      ]
+    },
+    {
+      "id": "n12",
+      "resources": [
+        "r2"
       ]
     }
   ],
@@ -103,6 +115,14 @@
     ],
     [
       "n10",
+      "n11"
+    ],
+    [
+      "n11",
+      "n12"
+    ],
+    [
+      "n12",
       "n1"
     ]
   ]
