@@ -45,6 +45,7 @@ const state = {
   involved: new Set(),
   foundNode: null,
   origin: null,
+  livePath: [],
 };
 
 /* ---------------------------------------------------------------------
@@ -430,11 +431,13 @@ async function runSearch() {
   state.index = 0;
   state.origin = result.origin;
   state.foundNode = result.location;
+  state.livePath = [result.origin];
 
   // Destaca origem.
   setNodeState(result.origin, "origin");
   state.involved.add(result.origin);
   updateCounterDisplay();
+  renderPath(state.livePath, false);
 
   $("statTtl").textContent = result.ttl;
   $("eventLog").innerHTML = "";
@@ -466,6 +469,7 @@ async function playLoop(token) {
 }
 
 async function animateEvent(event) {
+  const isWalk = state.result && state.result.algorithm === "random_walk";
   switch (event.type) {
     case "request":
       await animatePacket(event.from, event.to, "request");
@@ -473,6 +477,10 @@ async function animateEvent(event) {
       state.involved.add(event.to);
       markVisited(event.to);
       updateCounterDisplay();
+      if (isWalk) {
+        state.livePath.push(event.to);
+        renderPath(state.livePath, false);
+      }
       logLine("req", `${event.from} → ${event.to} · requisição (TTL ${event.ttl})`);
       break;
 
@@ -482,6 +490,10 @@ async function animateEvent(event) {
       state.involved.add(event.to);
       markVisited(event.to);
       updateCounterDisplay();
+      if (isWalk && state.livePath.length > 1) {
+        state.livePath.pop();
+        renderPath(state.livePath, false);
+      }
       logLine("back", `${event.from} ↺ ${event.to} · backtrack`);
       break;
 
@@ -498,6 +510,7 @@ async function animateEvent(event) {
       state.involved.add(event.node);
       setNodeState(event.node, "found");
       updateCounterDisplay();
+      if (isWalk) renderPath(state.livePath, true);
       logLine("found", `Recurso "${event.resource}" encontrado em ${event.node}.`);
       break;
 
@@ -531,6 +544,7 @@ function finalize() {
 function cancelPlayback() {
   state.token += 1;
   state.playing = false;
+  state.busy = false;
   updatePlayButton();
 }
 
@@ -540,6 +554,7 @@ function resetResults() {
   state.index = 0;
   state.foundNode = null;
   state.origin = null;
+  state.livePath = [];
   resetVisuals();
   resetCounters();
   setStatus("idle", "Aguardando busca");
@@ -565,7 +580,7 @@ function updateCounterDisplay() {
    Controles de reproducao
    --------------------------------------------------------------------- */
 function togglePlay() {
-  if (!state.events.length) return;
+  if (state.busy || !state.events.length) return;
 
   if (state.index >= state.events.length) {
     // Recomeca do zero.
@@ -574,11 +589,13 @@ function togglePlay() {
     resetCounters();
     state.index = 0;
     state.foundNode = state.result ? state.result.location : null;
+    state.livePath = state.origin ? [state.origin] : [];
     if (state.origin) {
       setNodeState(state.origin, "origin");
       state.involved.add(state.origin);
       updateCounterDisplay();
     }
+    renderPath(state.livePath, false);
     $("eventLog").innerHTML = "";
     state.playing = true;
     updatePlayButton();
@@ -598,15 +615,20 @@ function togglePlay() {
 }
 
 async function stepOnce() {
-  if (state.playing || !state.events.length) return;
+  if (state.playing || state.busy || !state.events.length) return;
   if (state.index >= state.events.length) return;
+  state.busy = true;
   state.playing = false;
   const token = state.token;
-  await animateEvent(state.events[state.index]);
-  if (token !== state.token) return;
-  state.index += 1;
-  updateProgress();
-  if (state.index >= state.events.length) finalize();
+  try {
+    await animateEvent(state.events[state.index]);
+    if (token !== state.token) return;
+    state.index += 1;
+    updateProgress();
+    if (state.index >= state.events.length) finalize();
+  } finally {
+    state.busy = false;
+  }
 }
 
 function restartAnimation() {
@@ -616,11 +638,13 @@ function restartAnimation() {
   resetCounters();
   state.index = 0;
   state.foundNode = state.result ? state.result.location : null;
+  state.livePath = state.origin ? [state.origin] : [];
   if (state.origin) {
     setNodeState(state.origin, "origin");
     state.involved.add(state.origin);
   }
   updateCounterDisplay();
+  renderPath(state.livePath, false);
   $("eventLog").innerHTML = "";
   setStatus("searching", "Executando busca…");
   updateProgress();

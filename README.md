@@ -167,8 +167,9 @@ Cada busca retorna:
 
 1. A origem envia a requisição para **todos** os vizinhos (decrementando o TTL).
 2. Cada nó que recebe repassa para todos os vizinhos ainda não visitados.
-3. Assim que um nó que possui o recurso é alcançado, a inundação **para de
-   repassar** (as requisições já enviadas continuam contando).
+3. No instante em que a requisição alcança um nó que possui o recurso, a
+   inundação **para imediatamente** (não envia mais requisições); a resposta
+   volta pela árvore de busca até a origem.
 4. A resposta volta pela árvore de busca até a origem (cada salto de volta
    também conta como mensagem).
 
@@ -293,8 +294,10 @@ No random walk, o **backtrack não consome TTL** (é um retorno, não avanço).
    - os nós **visitados** em roxo;
    - o **pacote azul** = requisição, **âmbar** = backtrack, **verde** = resposta;
    - o nó **encontrado** em verde.
-6. **Controles** — use ⏸/▶ (pausar/continuar), ⏭ (passo a passo), ⟲ (reiniciar)
-   e o controle de **velocidade**.
+6. **Controles** — use ⏸/▶ (pausar/continuar), **Passo a passo** (avança uma
+   mensagem por clique, ao lado da velocidade), ⟲ (reiniciar) e o controle de
+   **velocidade**. No random walk o **caminho vai aparecendo aos poucos** a cada
+   passo (e diminui quando há backtrack).
 7. **Resultado** — o painel direito mostra **mensagens trocadas**, **nós
    envolvidos**, **localização** e o **caminho da busca**, além do log detalhado.
 

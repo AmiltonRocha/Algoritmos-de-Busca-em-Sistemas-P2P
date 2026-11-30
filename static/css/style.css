@@ -394,6 +394,24 @@ select option {
   background: rgba(80, 108, 168, 0.35);
 }
 
+.pill {
+  padding: 9px 15px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  background: rgba(77, 163, 255, 0.14);
+  border: 1px solid rgba(77, 163, 255, 0.4);
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.pill:hover {
+  background: rgba(77, 163, 255, 0.26);
+  box-shadow: 0 0 16px rgba(77, 163, 255, 0.25);
+}
+
 .speed {
   display: flex;
   align-items: center;

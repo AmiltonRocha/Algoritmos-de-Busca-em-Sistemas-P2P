@@ -78,8 +78,9 @@ def flooding(
 
     A origem envia a requisicao a todos os vizinhos. Cada no que recebe
     repassa a todos os seus vizinhos ainda nao visitados, ate o TTL zerar.
-    Assim que um no que possui o recurso e alcancado, a inundacao para de
-    repassar e a resposta volta pelo caminho de arvore ate a origem.
+    No instante em que a requisicao alcanca um no que possui o recurso, a
+    inundacao e interrompida e a resposta volta pelo caminho de arvore ate
+    a origem.
     """
     ttl = max(0, int(ttl))
     events: list[dict] = []
@@ -104,9 +105,15 @@ def flooding(
     parent: dict[str, str] = {}
     queue: deque[tuple[str, int]] = deque()
 
-    def expand(node_id: str, remaining: int) -> None:
+    def expand(node_id: str, remaining: int) -> str | None:
+        """Envia requisicoes aos vizinhos nao visitados do no.
+
+        No instante em que um vizinho que possui o recurso e alcancado,
+        devolve esse vizinho e a inundacao e encerrada imediatamente (nao
+        envia mais requisicoes, nem para os outros ramos).
+        """
         if remaining <= 0:
-            return
+            return None
         for neighbor in sorted(network.nodes[node_id].neighbors):
             if neighbor in visited:
                 continue
@@ -121,17 +128,15 @@ def flooding(
                     "ttl": remaining - 1,
                 }
             )
+            if resource in network.nodes[neighbor].resources:
+                return neighbor
             queue.append((neighbor, remaining - 1))
+        return None
 
-    expand(origin, ttl)
-
-    found_node: str | None = None
-    while queue:
+    found_node = expand(origin, ttl)
+    while found_node is None and queue:
         node_id, remaining = queue.popleft()
-        if resource in network.nodes[node_id].resources:
-            found_node = node_id
-            break
-        expand(node_id, remaining)
+        found_node = expand(node_id, remaining)
 
     if found_node is None:
         return SearchResult(
