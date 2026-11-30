@@ -129,6 +129,41 @@ async function generateNetwork() {
   }
 }
 
+function randomizeResources() {
+  if (!state.config) {
+    toast("Carregue uma rede primeiro.");
+    return;
+  }
+
+  const previousOrigin = $("originSelect").value;
+
+  // Junta todos os recursos e embaralha (Fisher-Yates).
+  const all = [];
+  for (const node of state.config.nodes) all.push(...node.resources);
+  for (let i = all.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+
+  // Redistribui mantendo a mesma quantidade de recursos por no.
+  let cursor = 0;
+  for (const node of state.config.nodes) {
+    const count = node.resources.length;
+    node.resources = all.slice(cursor, cursor + count);
+    cursor += count;
+    state.nodes.update({
+      id: node.id,
+      title: `Recursos: ${node.resources.join(", ")}`,
+    });
+  }
+
+  cancelPlayback();
+  resetResults();
+  populateSelectors(state.config, previousOrigin);
+  $("statTtl").textContent = $("ttlInput").value;
+  toast("Recursos randomizados.", true);
+}
+
 /* ---------------------------------------------------------------------
    Construcao do grafo (vis-network)
    --------------------------------------------------------------------- */
@@ -146,7 +181,7 @@ function setNetwork(config, name) {
   logLine("info", `Rede "${name || "atual"}" carregada: ${config.nodes.length} nos.`);
 }
 
-function populateSelectors(config) {
+function populateSelectors(config, preferredOrigin) {
   const originSelect = $("originSelect");
   const resourceSelect = $("resourceSelect");
 
@@ -156,6 +191,9 @@ function populateSelectors(config) {
     option.value = node.id;
     option.textContent = node.id;
     originSelect.appendChild(option);
+  }
+  if (preferredOrigin && config.nodes.some((node) => node.id === preferredOrigin)) {
+    originSelect.value = preferredOrigin;
   }
 
   const resources = [];
@@ -658,6 +696,7 @@ function algoLabel(algo) {
    --------------------------------------------------------------------- */
 function bindEvents() {
   $("loadConfigBtn").addEventListener("click", () => loadConfig($("configSelect").value));
+  $("randomizeBtn").addEventListener("click", randomizeResources);
   $("generateBtn").addEventListener("click", generateNetwork);
   $("searchBtn").addEventListener("click", runSearch);
   $("resetBtn").addEventListener("click", () => {

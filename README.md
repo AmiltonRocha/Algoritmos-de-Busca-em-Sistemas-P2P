@@ -167,9 +167,10 @@ Cada busca retorna:
 
 1. A origem envia a requisição para **todos** os vizinhos (decrementando o TTL).
 2. Cada nó que recebe repassa para todos os vizinhos ainda não visitados.
-3. A inundação percorre todo o alcance permitido pelo TTL.
-4. Se o recurso for encontrado, a resposta volta pela árvore de busca até a
-   origem (cada salto de volta também conta como mensagem).
+3. Assim que um nó que possui o recurso é alcançado, a inundação **para de
+   repassar** (as requisições já enviadas continuam contando).
+4. A resposta volta pela árvore de busca até a origem (cada salto de volta
+   também conta como mensagem).
 
 Custo alto de mensagens, mas grande alcance.
 
@@ -280,18 +281,21 @@ No random walk, o **backtrack não consome TTL** (é um retorno, não avanço).
 1. **Carregar a rede** — a configuração **Anel 12** já vem selecionada; clique
    em **Carregar configuração**. O grafo aparece e o painel mostra nós,
    arestas, recursos e limites de vizinhança (2 a 3 por nó).
-2. **Gerar topologia nova** (opcional) — abra **Gerar rede aleatória**, ajuste
+2. **Randomizar recursos** (opcional) — clique em **Randomizar recursos** para
+   sortear de novo qual nó possui cada recurso (passe o mouse num nó para ver
+   os recursos dele).
+3. **Gerar topologia nova** (opcional) — abra **Gerar rede aleatória**, ajuste
    número de nós e graus e clique em **Gerar rede**.
-3. **Escolher a busca** — selecione o nó de origem, o recurso, o algoritmo
+4. **Escolher a busca** — selecione o nó de origem, o recurso, o algoritmo
    (**Flooding** ou **Random Walk**), o **TTL** e, se quiser, uma **Seed**.
-4. **Iniciar busca** — clique em **Iniciar busca**. A animação mostra:
+5. **Iniciar busca** — clique em **Iniciar busca**. A animação mostra:
    - o **nó de origem** em azul;
    - os nós **visitados** em roxo;
    - o **pacote azul** = requisição, **âmbar** = backtrack, **verde** = resposta;
    - o nó **encontrado** em verde.
-5. **Controles** — use ⏸/▶ (pausar/continuar), ⏭ (passo a passo), ⟲ (reiniciar)
+6. **Controles** — use ⏸/▶ (pausar/continuar), ⏭ (passo a passo), ⟲ (reiniciar)
    e o controle de **velocidade**.
-6. **Resultado** — o painel direito mostra **mensagens trocadas**, **nós
+7. **Resultado** — o painel direito mostra **mensagens trocadas**, **nós
    envolvidos**, **localização** e o **caminho da busca**, além do log detalhado.
 
 Sugestão de comparação para os slides/demonstração:

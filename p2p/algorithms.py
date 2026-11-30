@@ -78,8 +78,8 @@ def flooding(
 
     A origem envia a requisicao a todos os vizinhos. Cada no que recebe
     repassa a todos os seus vizinhos ainda nao visitados, ate o TTL zerar.
-    A inundacao percorre todo o alcance do TTL e so entao a resposta volta
-    pelo caminho de arvore ate a origem.
+    Assim que um no que possui o recurso e alcancado, a inundacao para de
+    repassar e a resposta volta pelo caminho de arvore ate a origem.
     """
     ttl = max(0, int(ttl))
     events: list[dict] = []
@@ -128,9 +128,9 @@ def flooding(
     found_node: str | None = None
     while queue:
         node_id, remaining = queue.popleft()
-        if found_node is None and resource in network.nodes[node_id].resources:
+        if resource in network.nodes[node_id].resources:
             found_node = node_id
-        # Inundacao completa: continua expandindo mesmo apos encontrar.
+            break
         expand(node_id, remaining)
 
     if found_node is None:
