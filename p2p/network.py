@@ -3,6 +3,16 @@
 A rede e nao estruturada e nao direcionada: se A e vizinho de B entao B e
 vizinho de A. Cada no guarda apenas a lista dos seus vizinhos imediatos e a
 lista de recursos que compartilha.
+
+Validacoes obrigatorias (Requisito II do enunciado):
+  1. a rede nao pode estar particionada;
+  2. o grau de cada no deve respeitar ``min_neighbors`` e ``max_neighbors``
+     lidos do arquivo de configuracao;
+  3. nao pode haver nos sem recursos;
+  4. nao pode haver arestas de um no para ele mesmo.
+
+Regra opcional: ``strict_degree_rule=True`` exige, alem disso, que os
+limites do arquivo fiquem dentro de 2 a 3 vizinhos por no.
 """
 
 from __future__ import annotations
@@ -15,7 +25,7 @@ class NetworkError(Exception):
     """Erro fatal ao construir uma rede a partir de uma configuracao."""
 
 
-# Regra fixa do trabalho: cada no deve ter entre 2 e 3 vizinhos.
+# Regra opcional (desligada por padrao): cada no deve ter entre 2 e 3 vizinhos.
 MIN_NEIGHBORS_RULE = 2
 MAX_NEIGHBORS_RULE = 3
 
@@ -46,24 +56,37 @@ class Network:
         max_neighbors: int,
         nodes: dict[str, Node],
         edges: list[tuple[str, str]],
+        strict_degree_rule: bool = False,
     ) -> None:
         self.num_nodes = num_nodes
         self.min_neighbors = min_neighbors
         self.max_neighbors = max_neighbors
         self.nodes = nodes
-        # Guarda arestas normalizadas (sem duplicatas e sem auto-laco).
+        self.strict_degree_rule = strict_degree_rule
+
+        # Arestas exatamente como vieram do arquivo (para a validacao).
+        self.raw_edges: list[tuple[str, str]] = [(a, b) for a, b in edges]
+        self.self_loops: list[str] = []
+        self.duplicate_edges: list[tuple[str, str]] = []
+
+        # Arestas usadas na simulacao: sem duplicatas e sem auto-laco.
         self.edges: set[frozenset[str]] = set()
-        for a, b in edges:
+        for a, b in self.raw_edges:
             if a == b:
+                self.self_loops.append(a)
                 continue
-            self.edges.add(frozenset((a, b)))
+            key = frozenset((a, b))
+            if key in self.edges:
+                self.duplicate_edges.append((a, b))
+                continue
+            self.edges.add(key)
         self._rebuild_adjacency()
 
     # ------------------------------------------------------------------
     # Construcao
     # ------------------------------------------------------------------
     @classmethod
-    def from_config(cls, config: dict) -> "Network":
+    def from_config(cls, config: dict, strict_degree_rule: bool = False) -> "Network":
         """Cria a rede a partir de um dicionario no formato canonico.
 
         Formato esperado::
@@ -71,7 +94,7 @@ class Network:
             {
               "num_nodes": 12,
               "min_neighbors": 2,
-              "max_neighbors": 3,
+              "max_neighbors": 4,
               "nodes": [{"id": "n1", "resources": ["r1", "r2"]}, ...],
               "edges": [["n1", "n2"], ["n1", "n3"], ...]
             }
@@ -84,6 +107,8 @@ class Network:
 
         edges: list[tuple[str, str]] = []
         for edge in config.get("edges", []):
+            if len(edge) != 2:
+                raise NetworkError(f"Aresta mal formada: {edge!r}")
             a, b = str(edge[0]), str(edge[1])
             nodes.setdefault(a, Node(id=a))
             nodes.setdefault(b, Node(id=b))
@@ -92,9 +117,10 @@ class Network:
         return cls(
             num_nodes=int(config.get("num_nodes", len(nodes))),
             min_neighbors=int(config.get("min_neighbors", 1)),
-            max_neighbors=int(config.get("max_neighbors", len(nodes) - 1)),
+            max_neighbors=int(config.get("max_neighbors", max(1, len(nodes) - 1))),
             nodes=nodes,
             edges=edges,
+            strict_degree_rule=strict_degree_rule,
         )
 
     def _rebuild_adjacency(self) -> None:
@@ -112,12 +138,12 @@ class Network:
         """Retorna uma lista de mensagens de erro. Lista vazia = rede valida.
 
         Verifica:
-          1. numero de nos coerente com num_nodes;
-          2. rede conexa (sem particoes);
-          3. grau de cada no dentro de [min_neighbors, max_neighbors];
-          4. nenhum no sem recursos;
-          5. nenhuma aresta de um no para ele mesmo;
-          6. ids de recursos unicos.
+          1. rede conexa (sem particoes);
+          2. grau de cada no dentro de [min_neighbors, max_neighbors];
+          3. nenhum no sem recursos;
+          4. nenhuma aresta de um no para ele mesmo;
+          + numero de nos coerente com num_nodes e parametros coerentes;
+          + (opcional) regra de 2 a 3 vizinhos por no.
         """
         errors: list[str] = []
 
@@ -127,51 +153,34 @@ class Network:
                 f"mas foram encontrados {len(self.nodes)} nos."
             )
 
-        if self.min_neighbors < MIN_NEIGHBORS_RULE:
-            errors.append(
-                f"min_neighbors deve ser pelo menos {MIN_NEIGHBORS_RULE} "
-                "(regra do trabalho: de 2 a 3 vizinhos)."
-            )
-
-        if self.max_neighbors > MAX_NEIGHBORS_RULE:
-            errors.append(
-                f"max_neighbors deve ser no maximo {MAX_NEIGHBORS_RULE} "
-                "(regra do trabalho: de 2 a 3 vizinhos)."
-            )
+        if self.min_neighbors < 0:
+            errors.append("min_neighbors nao pode ser negativo.")
 
         if self.max_neighbors < self.min_neighbors:
-            errors.append(
-                "max_neighbors deve ser maior ou igual a min_neighbors."
-            )
+            errors.append("max_neighbors deve ser maior ou igual a min_neighbors.")
 
-        if self.num_nodes > 1 and self.max_neighbors > self.num_nodes - 1:
-            errors.append(
-                "max_neighbors nao pode ser maior que num_nodes - 1."
-            )
+        if self.strict_degree_rule:
+            if self.min_neighbors < MIN_NEIGHBORS_RULE:
+                errors.append(
+                    f"Regra 2-3 ativada: min_neighbors deve ser pelo menos "
+                    f"{MIN_NEIGHBORS_RULE}."
+                )
+            if self.max_neighbors > MAX_NEIGHBORS_RULE:
+                errors.append(
+                    f"Regra 2-3 ativada: max_neighbors deve ser no maximo "
+                    f"{MAX_NEIGHBORS_RULE}."
+                )
 
-        # Auto-arestas.
-        for a, b in self.edges:
-            if a == b:
-                errors.append(f"Aresta invalida de '{a}' para ele mesmo.")
+        # 4. Auto-arestas (lidas do arquivo, antes de qualquer limpeza).
+        for node_id in self.self_loops:
+            errors.append(f"Aresta invalida de '{node_id}' para ele mesmo.")
 
-        # Nos sem recursos.
+        # 3. Nos sem recursos.
         for node in self.nodes.values():
             if not node.resources:
                 errors.append(f"O no '{node.id}' nao possui recursos.")
 
-        # Recursos com id duplicado.
-        seen: dict[str, str] = {}
-        for node in self.nodes.values():
-            for resource in node.resources:
-                if resource in seen and seen[resource] != node.id:
-                    errors.append(
-                        f"Recurso '{resource}' aparece nos nos "
-                        f"'{seen[resource]}' e '{node.id}' (ids devem ser unicos)."
-                    )
-                else:
-                    seen[resource] = node.id
-
-        # Limites de vizinhanca.
+        # 2. Limites de vizinhanca.
         for node in self.nodes.values():
             degree = len(node.neighbors)
             if degree < self.min_neighbors:
@@ -185,13 +194,34 @@ class Network:
                     f"maximo de {self.max_neighbors}."
                 )
 
-        # Conectividade.
+        # 1. Conectividade.
         if self.nodes and not self.is_connected():
             errors.append(
                 "A rede esta particionada: nem todos os nos estao conectados."
             )
 
         return errors
+
+    def warnings(self) -> list[str]:
+        """Avisos que nao impedem o uso da rede."""
+        notes: list[str] = []
+        for a, b in self.duplicate_edges:
+            notes.append(f"Aresta repetida '{a}, {b}' foi ignorada.")
+        if self.num_nodes > 1 and self.max_neighbors > self.num_nodes - 1:
+            notes.append(
+                f"max_neighbors={self.max_neighbors} e maior que num_nodes - 1; "
+                "nenhum no pode atingir esse grau."
+            )
+        replicated = {
+            resource: holders
+            for resource, holders in self.resource_index().items()
+            if len(holders) > 1
+        }
+        if replicated:
+            notes.append(
+                f"{len(replicated)} recurso(s) replicado(s) em mais de um no."
+            )
+        return notes
 
     def is_connected(self) -> bool:
         """True se existe caminho entre qualquer par de nos (BFS)."""
@@ -212,18 +242,36 @@ class Network:
     # Utilitarios
     # ------------------------------------------------------------------
     def find_resource(self, resource_id: str) -> list[str]:
-        """Retorna os nos que possuem o recurso (normalmente 0 ou 1)."""
+        """Retorna os nos que possuem o recurso (pode haver replicas)."""
         return [
             node.id
             for node in self.nodes.values()
             if resource_id in node.resources
         ]
 
+    def resource_index(self) -> dict[str, list[str]]:
+        """Mapa recurso -> nos que o possuem."""
+        index: dict[str, list[str]] = {}
+        for node in self.nodes.values():
+            for resource in node.resources:
+                index.setdefault(resource, []).append(node.id)
+        return index
+
     def all_resources(self) -> list[str]:
         resources: set[str] = set()
         for node in self.nodes.values():
             resources.update(node.resources)
         return sorted(resources)
+
+    def degree_stats(self) -> dict:
+        degrees = [len(node.neighbors) for node in self.nodes.values()]
+        if not degrees:
+            return {"min": 0, "max": 0, "avg": 0.0}
+        return {
+            "min": min(degrees),
+            "max": max(degrees),
+            "avg": round(sum(degrees) / len(degrees), 2),
+        }
 
     def shortest_path(self, origin: str, target: str) -> list[str]:
         """Caminho mais curto (BFS) entre dois nos. Usado apenas como apoio."""

@@ -13,7 +13,7 @@
       <div class="logo">P2P</div>
       <div class="brand-text">
         <h1>Simulador de Busca em Redes P2P</h1>
-        <p>Flooding &amp; Random Walk com backtracking · Computação Distribuída</p>
+        <p>Flooding &amp; Random Walk com backtracking (sem cache) · Computação Distribuída</p>
       </div>
     </div>
     <div class="legend">
@@ -21,6 +21,7 @@
       <span class="legend-item"><i class="dot visited"></i>Visitado</span>
       <span class="legend-item"><i class="dot found"></i>Encontrado</span>
       <span class="legend-item"><i class="dot req"></i>Requisição</span>
+      <span class="legend-item"><i class="dot dup"></i>Duplicada</span>
       <span class="legend-item"><i class="dot back"></i>Backtrack</span>
       <span class="legend-item"><i class="dot resp"></i>Resposta</span>
     </div>
@@ -36,8 +37,15 @@
           <select id="configSelect"></select>
         </label>
         <button id="loadConfigBtn" class="btn primary">Carregar configuração</button>
+        <label class="btn ghost file-btn">
+          Abrir arquivo (.txt / .json / .yaml)
+          <input id="fileInput" type="file" accept=".txt,.json,.yaml,.yml" hidden />
+        </label>
         <button id="randomizeBtn" class="btn ghost">Randomizar recursos</button>
-        <p class="rule-note">Regra do trabalho: cada nó tem de 2 a 3 vizinhos.</p>
+        <label class="rule-note check">
+          <input id="strictRule" type="checkbox" />
+          <span>Exigir regra opcional de 2 a 3 vizinhos por nó (além dos limites do arquivo)</span>
+        </label>
       </section>
 
       <details class="panel-section collapsible">
@@ -45,8 +53,8 @@
         <div class="grid2">
           <label class="field"><span>Nós</span><input id="genNodes" type="number" value="12" min="3" max="40" /></label>
           <label class="field"><span>Recursos</span><input id="genResources" type="number" value="24" min="1" max="200" /></label>
-          <label class="field"><span>Mín. vizinhos</span><input id="genMin" type="number" value="2" min="2" max="3" /></label>
-          <label class="field"><span>Máx. vizinhos</span><input id="genMax" type="number" value="3" min="2" max="3" /></label>
+          <label class="field"><span>Mín. vizinhos</span><input id="genMin" type="number" value="2" min="1" max="10" /></label>
+          <label class="field"><span>Máx. vizinhos</span><input id="genMax" type="number" value="3" min="1" max="10" /></label>
           <label class="field full"><span>Seed (opcional)</span><input id="genSeed" type="number" placeholder="aleatória" /></label>
         </div>
         <button id="generateBtn" class="btn">Gerar rede</button>
@@ -131,6 +139,7 @@
             <span class="stat-label">Localização</span>
           </div>
         </div>
+        <div class="info-row"><span>Requisições duplicadas (descartadas)</span><b id="statDup">0</b></div>
         <div class="path-block">
           <h3>Caminho da busca</h3>
           <div id="pathChips" class="path-chips"><span class="muted">—</span></div>

@@ -9,352 +9,267 @@ valida a rede e permite executar buscas por recursos com **dois algoritmos**:
 - **Flooding** (inundação)
 - **Random Walk com backtracking** (passeio aleatório não determinístico)
 
-Tudo é apresentado em uma interface web com **grafo animado**, onde é possível
-ver o caminho da busca, as mensagens viajando pelas arestas, o TTL e os
-contadores de **mensagens trocadas** e **nós envolvidos** em tempo real.
+> **Sem cache.** Conforme orientação do professor, este trabalho **não** usa
+> cache: nenhum nó guarda a localização de recursos entre buscas, e cada busca
+> é independente das anteriores. Por isso as variantes "informadas"
+> (`informed_flooding` e `informed_random_walk`) não fazem parte do escopo.
 
-> Observação: o enunciado cita variantes "informadas", mas conforme orientação
-> do professor o escopo implementado é apenas **flooding** e **random walk com
-> backtracking**.
+Há três formas de usar:
+
+| Forma | Para quê |
+| --- | --- |
+| Interface web (`app.py`) | Demonstração ao vivo, com grafo animado. |
+| Terminal (`cli.py`) | Busca com os parâmetros exatos do enunciado. |
+| Testes comparativos (`benchmark.py`) | Tabelas e gráficos para os slides. |
 
 ---
 
-## 1. Como executar
+## 1. Instalação
 
-Pré-requisitos: Python 3.10+ e as dependências abaixo.
+Pré-requisitos: Python 3.10+.
 
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    |  Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Inicie o servidor:
+## 2. Interface web
 
 ```bash
-python3 app.py
+python app.py
 ```
 
-Abra no navegador:
+Abra `http://127.0.0.1:5000`. A rede do exemplo do enunciado (`enunciado_12.txt`)
+já abre carregada.
 
-```
-http://127.0.0.1:5000
-```
+1. **Rede** — escolha uma configuração e clique em **Carregar configuração**, ou
+   use **Abrir arquivo** para enviar o seu próprio `.txt`, `.json` ou `.yaml`.
+   A configuração **Invalida Demo** mostra todas as validações falhando.
+2. **Gerar rede aleatória** (opcional) — cria outra topologia com o número de
+   nós e os limites de vizinhos escolhidos.
+3. **Busca** — escolha nó de origem (`node_id`), recurso (`resource_id`),
+   algoritmo (`algo`), **TTL** e, se quiser, uma **Seed** para repetir um passeio.
+4. A animação mostra: origem (azul), visitados (roxo), encontrado (verde),
+   requisição (azul), **duplicada descartada (vermelho)**, backtrack (âmbar) e
+   resposta (verde). O painel direito mostra **mensagens trocadas**, **nós
+   envolvidos**, duplicadas, localização e caminho.
+5. Controles: ⏸/▶ pausa/continua (ao terminar, ▶ faz nova busca), ⟲ reinicia,
+   **Passo a passo** avança uma mensagem por clique.
 
-A interface já carrega uma configuração de exemplo automaticamente. Para
-apresentar, use os controles do painel esquerdo.
+## 3. Terminal
 
----
+```bash
+# valida a rede e abre o modo interativo (digite: n1 r25 4 flooding)
+python cli.py configs/enunciado_12.txt
 
-## 2. Estrutura do projeto
-
-```
-AV3 Nabot Trabalho 7/
-├── app.py                     # Servidor Flask + API JSON (interface <-> lógica)
-├── requirements.txt           # Dependências (Flask, PyYAML)
-├── README.md                  # Este arquivo
-│
-├── p2p/                       # Núcleo da simulação (sem dependência da interface)
-│   ├── __init__.py            # Exporta as funções principais do pacote
-│   ├── network.py             # Modelo da rede (Node, Network) + validações
-│   ├── parser.py              # Leitura de configs (.json/.yaml/.txt)
-│   ├── algorithms.py          # Flooding e Random Walk + SearchResult
-│   └── generator.py           # Gerador de redes aleatórias válidas
-│
-├── configs/                   # Redes de exemplo prontas para apresentar
-│   └── anel_12.json           # Anel/ciclo de 12 nós (cada nó com grau 2)
-│
-├── templates/
-│   └── index.html             # Página única da interface
-│
-└── static/
-    ├── css/style.css          # Estilo (tema escuro da apresentação)
-    ├── js/app.js              # Toda a lógica da interface e da animação
-    └── vendor/vis-network.min.js  # Biblioteca de grafos (local, funciona offline)
+# busca direta: node_id resource_id ttl algo
+python cli.py configs/enunciado_12.txt n1 r17 3 flooding
+python cli.py configs/enunciado_12.txt n1 r17 3 random_walk --seed 5 --detalhes
 ```
 
----
+Saída de exemplo:
 
-## 3. Formato do arquivo de configuração
-
-A rede pode ser descrita em **JSON**, **YAML** ou no **texto simples** do
-enunciado. O programa normaliza tudo para o mesmo formato interno.
-
-### JSON (recomendado)
-
-```json
-{
-  "num_nodes": 6,
-  "min_neighbors": 2,
-  "max_neighbors": 3,
-  "nodes": [
-    { "id": "n1", "resources": ["r1", "r2"] },
-    { "id": "n2", "resources": ["r3"] }
-  ],
-  "edges": [["n1", "n2"], ["n2", "n3"]]
-}
+```text
+Rede valida: 12 nos, 19 arestas, 25 recursos, vizinhos min/med/max = 3/3.17/4 (limites do arquivo: 2..4).
+  flooding | origem n1 | recurso r17 | TTL 3
+  Resultado ............ ENCONTRADO em n8
+  Caminho .............. n1 -> n7 -> n8
+  Total de mensagens ... 27 (14 duplicadas)
+  Nos envolvidos ....... 12 (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12)
 ```
 
-### YAML
+`--detalhes` lista cada mensagem; `--regra-2-3` liga a regra opcional (seção 5).
 
-```yaml
-num_nodes: 6
-min_neighbors: 2
-max_neighbors: 3
-resources:
-  n1: [r1, r2]
-  n2: [r3]
-edges:
-  - [n1, n2]
-  - [n2, n3]
-```
+## 4. Formato do arquivo de configuração
 
-### Texto simples (formato do enunciado)
+Aceita o **texto simples do enunciado**, **JSON** ou **YAML**; tudo é convertido
+para o mesmo formato interno.
 
 ```text
 num_nodes: 12
 min_neighbors: 2
-max_neighbors: 3
+max_neighbors: 4
 resources:
     n1: r1, r2, r3
     n2: r4, r5
 edges:
     n1, n2
     n1, n3
-    n2, n4
 ```
 
-> No texto simples, a indentação das seções `resources:` e `edges:` é o que
-> indica que as linhas pertencem àquela seção.
+```yaml
+num_nodes: 12
+min_neighbors: 2
+max_neighbors: 4
+resources:
+  n1: [r1, r2, r3]
+  n2: [r4, r5]
+edges:
+  - [n1, n2]
+  - n1, n3
+```
 
----
+```json
+{
+  "num_nodes": 12, "min_neighbors": 2, "max_neighbors": 4,
+  "nodes": [{ "id": "n1", "resources": ["r1", "r2", "r3"] }],
+  "edges": [["n1", "n2"], ["n1", "n3"]]
+}
+```
 
-## 4. Validações obrigatórias (Requisito II)
+O formato JSON também aceita `"resources": {"n1": ["r1", "r2"]}`, como no YAML.
 
-Toda rede carregada (de arquivo ou gerada) passa por `Network.validate()`.
-Se qualquer regra falhar, a interface exibe o erro e não permite buscar:
+## 5. Validações (Requisito II)
 
-1. **Rede conexa** — existe caminho entre qualquer par de nós (BFS).
-2. **Grau dos nós** — cada nó tem entre `min_neighbors` e `max_neighbors`
-   vizinhos, e esses parâmetros devem respeitar a **regra do trabalho:
-   mínimo 2 e máximo 3 vizinhos por nó** (`min_neighbors >= 2` e
-   `max_neighbors <= 3`). Ou seja, é rejeitada qualquer rede com nó de grau 1
-   ou de grau 4+.
-3. **Nenhum nó sem recursos**.
-4. **Sem auto-arestas** (nó ligado a ele mesmo).
-5. Extras: `num_nodes` coerente com os nós encontrados, `min <= max`,
-   `max <= num_nodes - 1` e **IDs de recursos únicos**.
+Toda rede (de arquivo, enviada ou gerada) passa por `Network.validate()`. Se
+alguma regra falhar, a rede é recusada e todos os problemas são listados:
 
-> As configurações de exemplo em `configs/` e o gerador de redes aleatórias já
-> produzem apenas redes com grau entre 2 e 3.
+1. **Rede não particionada** — existe caminho entre qualquer par de nós (BFS).
+2. **Vizinhos por nó** — o grau de cada nó fica entre `min_neighbors` e
+   `max_neighbors` **lidos do arquivo**.
+3. **Nenhum nó sem recursos.**
+4. **Nenhuma aresta de um nó para ele mesmo** (detectada na leitura do arquivo).
+5. Extras: `num_nodes` igual ao número de nós encontrados, `min <= max` e
+   arestas bem formadas (dois nós).
 
----
+Avisos que **não** impedem o uso: aresta repetida (ignorada), recurso
+replicado em mais de um nó (permitido) e `max_neighbors` maior que
+`num_nodes - 1`.
 
-## 5. Algoritmos e como as mensagens são contadas
+**Regra opcional de 2 a 3 vizinhos.** Desligada por padrão. Quando ligada
+(caixa na interface, `--regra-2-3` no terminal ou `"strict": true` na API),
+exige também `min_neighbors >= 2` e `max_neighbors <= 3`.
 
-Os dois algoritmos recebem: `node_id` (origem), `resource_id`, `ttl` e,
-opcionalmente, uma `seed` (para reproduzir um passeio aleatório).
+## 6. Algoritmos e contagem de mensagens
 
-Cada busca retorna:
+Parâmetros de toda busca (`p2p.algorithms.search`): `node_id`, `resource_id`,
+`ttl` e `algo` (`flooding` ou `random_walk`), mais uma `seed` opcional.
 
-- `found` / `location`: se achou e em qual nó;
-- `messages`: total de mensagens trocadas;
-- `nodes_involved` / `nodes_involved_count`: nós que participaram;
-- `path`: caminho da busca (origem → localização);
-- `events`: lista de eventos usada pela animação.
+Cada busca devolve: `found`, `location`, `path`, **`messages`** (total de
+mensagens), `duplicate_messages`, **`nodes_involved`** /
+`nodes_involved_count` e `events` (usados pela animação).
 
-**Uma mensagem = uma transmissão de requisição/resposta por uma aresta.**
+**Uma mensagem = uma transmissão de requisição ou resposta por uma aresta.**
+Ela é contada até a localização do recurso chegar à origem ou até a busca
+terminar sem encontrá-lo.
 
-### Flooding — `p2p/algorithms.py::flooding`
+### Flooding (`flooding`)
 
-1. A origem envia a requisição para **todos** os vizinhos (decrementando o TTL).
-2. Cada nó que recebe repassa para todos os vizinhos ainda não visitados.
-3. No instante em que a requisição alcança um nó que possui o recurso, a
-   inundação **para imediatamente** (não envia mais requisições); a resposta
-   volta pela árvore de busca até a origem.
-4. A resposta volta pela árvore de busca até a origem (cada salto de volta
-   também conta como mensagem).
+Simulado em rodadas: cada mensagem leva uma rodada para atravessar uma aresta.
 
-Custo alto de mensagens, mas grande alcance.
+1. A origem envia a requisição a todos os vizinhos (o TTL cai 1 por salto).
+2. Quem recebe a requisição **pela primeira vez** e não tem o recurso repassa
+   a todos os vizinhos, exceto a quem lhe enviou, enquanto houver TTL.
+3. Quem recebe a mesma requisição **de novo** a descarta, mas essa mensagem
+   foi trocada e **conta** como duplicada. Isso só acontece em redes com ciclos.
+4. Quem tem o recurso não repassa: responde pelo caminho por onde a requisição
+   chegou (cada salto da resposta é uma mensagem).
+5. A busca termina quando a primeira resposta chega à origem. As mensagens que
+   já estavam em trânsito nessa rodada também são contadas.
 
-### Random Walk com backtracking — `p2p/algorithms.py::random_walk`
+### Random walk com backtracking (`random_walk`)
 
-1. A origem escolhe **um** vizinho aleatório e envia a requisição só para ele.
-2. O nó escolhido repete o processo escolhendo outro vizinho não visitado.
-3. Se chegar a um beco sem saída (ou o TTL acabar), o passeio **volta**
-   (*backtrack*) ao nó anterior e tenta outro vizinho.
-4. Ao encontrar o recurso, a resposta volta pelo caminho percorrido até a origem.
+1. A cada passo, envia a requisição a **um** vizinho aleatório ainda não visitado.
+2. Em um beco sem saída, volta (backtrack) ao nó anterior e tenta outro vizinho.
+3. Para ao achar o recurso, quando o TTL acaba ou quando não há para onde ir.
+   Ao achar, a resposta volta pelo caminho até a origem.
+4. Mensagens = passos para frente + backtracks + saltos da resposta.
 
-É **não determinístico**: cada execução pode escolher um caminho diferente
-(use o campo *Seed* para repetir uma execução específica).
+O TTL limita os saltos **para frente**; o backtrack não consome TTL. Sem seed,
+cada execução escolhe um caminho diferente; com seed, o passeio se repete.
 
-### TTL
+## 7. Testes comparativos (Requisito 2)
 
-O TTL limita quantos saltos **para frente** a requisição pode dar a partir da
-origem. Cada salto para frente decrementa o TTL; ao chegar a zero a busca para.
-No random walk, o **backtrack não consome TTL** (é um retorno, não avanço).
+```bash
+python benchmark.py                       # padrão: TTLs 1..12, 10 seeds
+python benchmark.py --ttls 1 2 4 8 --seeds 20 --ttl-barras 6
+```
 
----
+Para cada rede válida em `configs/`, cada algoritmo e cada TTL, o script busca
+de **todos os nós** para **todos os recursos** que não estão na origem. O
+random walk é repetido com várias seeds fixas, então os resultados se repetem.
+Também mede a busca por um recurso inexistente, que mostra o custo máximo.
 
-## 6. Mapa das funções (onde está cada coisa)
+Saídas em `resultados/`:
 
-### `app.py` — servidor e API
-
-| Função | Para que serve |
+| Arquivo | Conteúdo |
 | --- | --- |
-| `_config_paths()` | Lista os arquivos de configuração disponíveis em `configs/`. |
-| `index()` | Entrega a página `templates/index.html`. |
-| `api_configs()` | `GET /api/configs` — lista as configurações para o seletor. |
-| `api_config(name)` | `GET /api/config/<nome>` — lê, normaliza e valida uma config; devolve a rede em JSON. |
-| `api_generate()` | `POST /api/generate` — gera uma rede aleatória válida. |
-| `api_search()` | `POST /api/search` — valida a rede, executa flooding/random walk e devolve o resultado com os eventos. |
+| `resultados.csv` | Tabela completa (topologia × algoritmo × TTL). |
+| `resumo.md` | Tabelas prontas para os slides. |
+| `mensagens_por_ttl.png` | Mensagens médias × TTL, por topologia. |
+| `sucesso_por_ttl.png` | Taxa de sucesso × TTL, por topologia. |
+| `comparacao_topologias.png` | Barras por topologia em um TTL fixo. |
+| `recurso_inexistente.png` | Custo de uma busca que não encontra nada. |
 
-### `p2p/network.py` — modelo e validação
+Topologias incluídas em `configs/`:
 
-| Item | Para que serve |
+| Arquivo | Topologia |
 | --- | --- |
-| `Node` | Representa um nó: `id`, `resources` (recursos) e `neighbors` (vizinhos imediatos). |
-| `Network.__init__` | Monta a rede, normaliza arestas (sem duplicatas/auto-laço) e reconstrói a adjacência. |
-| `Network.from_config(config)` | Cria a rede a partir do dicionário canônico. |
-| `Network._rebuild_adjacency()` | Preenche a lista de vizinhos de cada nó (relação bidirecional). |
-| `Network.validate()` | Executa **todas** as validações do Requisito II e devolve a lista de erros. |
-| `Network.is_connected()` | Verifica se a rede é conexa (BFS). |
-| `Network.find_resource(id)` | Diz quais nós possuem um recurso. |
-| `Network.all_resources()` | Lista todos os recursos da rede. |
-| `Network.shortest_path(a, b)` | Caminho mais curto por BFS (apoio). |
-| `Network.to_dict()` | Serializa a rede para JSON (usado pela API). |
+| `enunciado_12.txt` | Formato do enunciado, 12 nós, 2–4 vizinhos. |
+| `anel_12.json` | Anel (ciclo), todos com 2 vizinhos. |
+| `arvore_15.json` | Árvore binária (sem ciclos, folhas com 1 vizinho). |
+| `malha_4x4.yaml` | Grade 4×4 (2–4 vizinhos). |
+| `aleatoria_30.json` | Aleatória, 30 nós, 2–3 vizinhos. |
+| `densa_20.json` | Aleatória densa, 20 nós, 3–6 vizinhos. |
+| `replicada_20.json` | 20 nós, cada recurso replicado em 3 nós. |
+| `invalida_demo.txt` | Propositalmente inválida (demonstra as validações). |
 
-### `p2p/parser.py` — leitura de arquivos
+Principais conclusões, com TTL 4 (ver `resultados/resumo.md`):
 
-| Função | Para que serve |
-| --- | --- |
-| `_as_list(value)` | Converte `"r1, r2"` ou `["r1","r2"]` em lista de recursos. |
-| `normalize_config(raw)` | Converte qualquer formato cru (resources/nodes/edges) para o formato canônico. |
-| `parse_txt(text)` | Interpreta o formato de texto simples do enunciado. |
-| `load_config_file(path)` | Detecta a extensão (`.json`, `.yaml`, `.yml`, `.txt`) e devolve a config normalizada. |
+- O **flooding** encontra quase sempre (70–100%), mas gasta muito mais
+  mensagens. Na rede densa são ~68 por busca, ~48 delas duplicadas.
+- O **random walk** gasta poucas mensagens (≈ TTL + volta), mas encontra bem
+  menos (14–54%). Precisa de TTL maior para alcançar a mesma taxa.
+- **Ciclos e densidade** aumentam o custo do flooding (duplicadas); na árvore
+  e no anel não há duplicadas.
+- **Replicação** de recursos aumenta a taxa de sucesso do random walk.
 
-### `p2p/algorithms.py` — algoritmos de busca
+## 8. Testes automáticos
 
-| Item | Para que serve |
-| --- | --- |
-| `SearchResult` | Estrutura do resultado: `found`, `location`, `path`, `messages`, `nodes_involved`, `events`. |
-| `SearchResult.messages` | Conta as mensagens a partir dos eventos (`request`/`backtrack`/`response`). |
-| `SearchResult.to_dict()` | Serializa o resultado para a API/interface. |
-| `_rng(seed)` | Cria o gerador aleatório (com seed = reproduzível; sem seed = aleatório). |
-| `flooding(...)` | Implementa a busca por inundação limitada por TTL. |
-| `random_walk(...)` | Implementa o passeio aleatório com backtracking limitado por TTL. |
+```bash
+python -m pytest -q
+```
 
-### `p2p/generator.py` — geração de redes
+Cobrem as validações, a leitura dos três formatos, a contagem de mensagens dos
+dois algoritmos, a API web e o terminal.
 
-| Função | Para que serve |
-| --- | --- |
-| `generate_network(...)` | Gera uma rede aleatória válida (árvore geradora + arestas extras + ajuste de grau) e distribui recursos únicos. |
-| `_try_generate(...)` | Uma tentativa de montar o grafo respeitando os graus mínimo/máximo. |
-
-### `static/js/app.js` — interface e animação
-
-| Função | Para que serve |
-| --- | --- |
-| `api(url, options)` | Chamadas HTTP com tratamento de erro. |
-| `loadConfigList()` / `loadConfig(name)` | Preenche o seletor e carrega a rede escolhida. |
-| `generateNetwork()` | Chama `/api/generate` com os parâmetros do formulário. |
-| `setNetwork(config, name)` | Aplica a rede na interface (seletores, informações, grafo). |
-| `populateSelectors(config)` | Preenche os seletores de nó de origem e de recurso. |
-| `updateNetworkInfo(config)` | Atualiza o resumo (nós, arestas, recursos, graus). |
-| `drawGraph(config)` | Desenha o grafo com vis-network e congela o layout após estabilizar. |
-| `setNodeState(id, name)` | Pinta um nó como padrão/origem/visitado/encontrado. |
-| `markVisited(id)` | Marca um nó como visitado (sem sobrescrever origem/encontrado). |
-| `resetVisuals()` | Limpa cores, trilhas e pacotes da animação. |
-| `trailEdge(a, b, kind)` | Deixa a aresta com a cor da trilha (requisição/backtrack/resposta). |
-| `animatePacket(from, to, kind)` | Anima o pacote de mensagem viajando pela aresta. |
-| `runSearch()` | Coleta parâmetros, chama `/api/search` e inicia a animação. |
-| `playLoop(token)` | Laço que reproduz os eventos em sequência. |
-| `animateEvent(event)` | Executa/anima um evento (requisição, backtrack, resposta, encontrado). |
-| `finalize()` | Mostra o resultado final (encontrado/não encontrado, caminho, totais). |
-| `togglePlay()` / `stepOnce()` / `restartAnimation()` | Controles de reprodução (play/pause, passo, reiniciar). |
-| `updateCounterDisplay()` / `updateProgress()` | Atualizam contadores e a barra de progresso. |
-| `renderPath(path, found)` | Desenha o caminho da busca como "chips". |
-| `logLine(kind, text)` | Escreve uma linha no log de eventos. |
-| `bindEvents()` | Liga os botões/inputs às funções. |
-
----
-
-## 7. Como usar a interface (roteiro de apresentação)
-
-1. **Carregar a rede** — a configuração **Anel 12** já vem selecionada; clique
-   em **Carregar configuração**. O grafo aparece e o painel mostra nós,
-   arestas, recursos e limites de vizinhança (2 a 3 por nó).
-2. **Randomizar recursos** (opcional) — clique em **Randomizar recursos** para
-   sortear de novo qual nó possui cada recurso (passe o mouse num nó para ver
-   os recursos dele).
-3. **Gerar topologia nova** (opcional) — abra **Gerar rede aleatória**, ajuste
-   número de nós e graus e clique em **Gerar rede**.
-4. **Escolher a busca** — selecione o nó de origem, o recurso, o algoritmo
-   (**Flooding** ou **Random Walk**), o **TTL** e, se quiser, uma **Seed**.
-5. **Iniciar busca** — clique em **Iniciar busca**. A animação mostra:
-   - o **nó de origem** em azul;
-   - os nós **visitados** em roxo;
-   - o **pacote azul** = requisição, **âmbar** = backtrack, **verde** = resposta;
-   - o nó **encontrado** em verde.
-6. **Controles** — ⏸/▶ pausa/continua; **ao terminar, ▶ dispara uma nova busca**
-   (aleatória se a *seed* estiver vazia); ⟲ reinicia a animação da última busca;
-   **Passo a passo** avança uma mensagem por clique, ao lado da velocidade. No
-   random walk o **caminho vai aparecendo aos poucos** a cada passo (e diminui
-   quando há backtrack).
-7. **Resultado** — o painel direito mostra **mensagens trocadas**, **nós
-   envolvidos**, **localização** e o **caminho da busca**, além do log detalhado.
-
-Sugestão de comparação para os slides/demonstração:
-
-- mesma rede e mesmo recurso, variando **flooding × random walk**;
-- variando o **TTL** (mostra quando a busca deixa de encontrar);
-- usando **Gerar rede aleatória** para criar outras topologias (sempre com 2 a 3
-  vizinhos por nó) e comparar com o anel.
-
----
-
-## 8. API (resumo)
+## 9. API (resumo)
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | `GET` | `/` | Interface. |
-| `GET` | `/api/configs` | Lista configurações. |
-| `GET` | `/api/config/<nome>` | Carrega/valida uma configuração. |
-| `POST` | `/api/generate` | Gera rede aleatória válida. |
+| `GET` | `/api/configs` | Lista as configurações de `configs/`. |
+| `GET` | `/api/config/<nome>?strict=1` | Carrega e valida uma configuração. |
+| `POST` | `/api/upload` | Valida um arquivo enviado (`filename`, `content`). |
+| `POST` | `/api/generate` | Gera uma rede aleatória válida. |
 | `POST` | `/api/search` | Executa uma busca. |
-
-Exemplo de corpo do `POST /api/search`:
 
 ```json
 {
-  "network": { "num_nodes": 6, "min_neighbors": 2, "max_neighbors": 3,
+  "network": { "num_nodes": 4, "min_neighbors": 2, "max_neighbors": 2,
                "nodes": [{"id": "n1", "resources": ["r1"]}],
                "edges": [["n1", "n2"]] },
-  "node_id": "n1",
-  "resource_id": "r1",
-  "ttl": 5,
-  "algorithm": "random_walk",
-  "seed": 42
+  "node_id": "n1", "resource_id": "r1", "ttl": 5,
+  "algo": "random_walk", "seed": 42
 }
 ```
 
----
+## 10. Estrutura do projeto
 
-## 9. Uso pelo terminal (sem interface)
-
-A lógica também pode ser usada diretamente em Python:
-
-```python
-from p2p.parser import load_config_file
-from p2p.network import Network
-from p2p.algorithms import flooding, random_walk
-
-config = load_config_file("configs/anel_12.json")
-network = Network.from_config(config)
-
-print(network.validate())            # [] significa rede válida
-
-resultado = random_walk(network, "n1", "r9", ttl=8, seed=1)
-print(resultado.found, resultado.location)
-print(resultado.messages, len(resultado.nodes_involved))
-print(resultado.path)
 ```
-# Algoritmos-de-Busca-em-Sistemas-P2P
+├── app.py            # Servidor Flask + API JSON
+├── cli.py            # Uso pelo terminal
+├── benchmark.py      # Testes comparativos (tabelas e gráficos)
+├── requirements.txt
+├── p2p/
+│   ├── network.py    # Node, Network e validações
+│   ├── parser.py     # Leitura de .txt/.json/.yaml
+│   ├── algorithms.py # flooding, random_walk, search, SearchResult
+│   └── generator.py  # Gerador de redes aleatórias válidas
+├── configs/          # Topologias de exemplo
+├── resultados/       # Saída do benchmark.py
+├── tests/            # Testes automáticos (pytest)
+├── templates/index.html
+└── static/           # CSS, JS da interface e vis-network (offline)
+```

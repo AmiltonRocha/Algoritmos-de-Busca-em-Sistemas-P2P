@@ -7,7 +7,9 @@ usa para animar a busca passo a passo.
 Convencao de contagem de mensagens
 ----------------------------------
 Uma mensagem = uma transmissao de requisicao/resposta por uma aresta.
-  * flooding: cada repasse da requisicao + cada salto da resposta de volta.
+  * flooding: cada repasse da requisicao (inclusive as que chegam a um no
+    que ja tinha recebido a busca e sao descartadas -- as "duplicadas") +
+    cada salto da resposta de volta, ate a origem receber a localizacao.
   * random_walk: cada passo para frente + cada passo de backtrack +
     cada salto da resposta de volta.
 
@@ -16,12 +18,15 @@ TTL
 O TTL limita quantos saltos *para frente* a requisicao pode dar a partir da
 origem. Cada salto para frente decrementa o TTL; ao chegar a zero a busca
 para. O backtracking do passeio aleatorio nao consome TTL (e um retorno).
+
+Nao ha cache: nenhum no guarda a localizacao de recursos entre buscas.
+Cada busca e independente das anteriores.
 """
 
 from __future__ import annotations
 
 import random
-from collections import deque
+import re
 from dataclasses import dataclass, field
 
 from .network import Network
@@ -46,6 +51,11 @@ class SearchResult:
         """Numero total de mensagens trocadas (derivado dos eventos)."""
         return sum(1 for event in self.events if event["type"] in MESSAGE_TYPES)
 
+    @property
+    def duplicate_messages(self) -> int:
+        """Requisicoes que chegaram a um no que ja tinha visto a busca."""
+        return sum(1 for event in self.events if event.get("duplicate"))
+
     def to_dict(self) -> dict:
         return {
             "algorithm": self.algorithm,
@@ -56,10 +66,16 @@ class SearchResult:
             "location": self.location,
             "path": self.path,
             "messages": self.messages,
+            "duplicate_messages": self.duplicate_messages,
             "nodes_involved": self.nodes_involved,
             "nodes_involved_count": len(self.nodes_involved),
             "events": self.events,
         }
+
+
+def _natural(node_id: str):
+    """Ordena n2 antes de n10."""
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", node_id)]
 
 
 def _rng(seed: int | None) -> random.Random:
@@ -76,11 +92,21 @@ def flooding(
 ) -> SearchResult:
     """Busca por inundacao (flooding) limitada por TTL.
 
-    A origem envia a requisicao a todos os vizinhos. Cada no que recebe
-    repassa a todos os seus vizinhos ainda nao visitados, ate o TTL zerar.
-    No instante em que a requisicao alcanca um no que possui o recurso, a
-    inundacao e interrompida e a resposta volta pelo caminho de arvore ate
-    a origem.
+    Simulacao em rodadas sincronas (cada mensagem leva uma rodada para
+    atravessar uma aresta), como numa rede real:
+
+      * a origem envia a requisicao a todos os vizinhos;
+      * um no que recebe a requisicao pela *primeira vez* e nao tem o recurso
+        repassa a todos os vizinhos, exceto a quem lhe enviou, se ainda houver
+        TTL;
+      * um no que recebe a mesma requisicao de novo (ja a viu por outro
+        caminho) a descarta -- mas essa mensagem duplicada foi trocada e
+        conta no total;
+      * um no que possui o recurso nao repassa: envia a resposta de volta,
+        salto a salto, pelo caminho por onde a requisicao chegou;
+      * a busca termina quando a primeira resposta chega a origem (todas as
+        mensagens enviadas ate esse instante sao contadas) ou quando nao ha
+        mais mensagens circulando (recurso nao encontrado).
     """
     ttl = max(0, int(ttl))
     events: list[dict] = []
@@ -101,44 +127,79 @@ def flooding(
             events=events,
         )
 
-    visited: set[str] = {origin}
+    seen: set[str] = {origin}  # nos que ja processaram a requisicao
     parent: dict[str, str] = {}
-    queue: deque[tuple[str, int]] = deque()
+    # Mensagens em transito: (de, para, ttl_restante_ao_chegar)
+    requests: list[tuple[str, str, int]] = []
+    # Respostas em transito: (de, para, no_que_tem_o_recurso)
+    responses: list[tuple[str, str, str]] = []
 
-    def expand(node_id: str, remaining: int) -> str | None:
-        """Envia requisicoes aos vizinhos nao visitados do no.
+    if ttl > 0:
+        for neighbor in sorted(network.nodes[origin].neighbors):
+            requests.append((origin, neighbor, ttl - 1))
 
-        No instante em que um vizinho que possui o recurso e alcancado,
-        devolve esse vizinho e a inundacao e encerrada imediatamente (nao
-        envia mais requisicoes, nem para os outros ramos).
-        """
-        if remaining <= 0:
-            return None
-        for neighbor in sorted(network.nodes[node_id].neighbors):
-            if neighbor in visited:
+    answered_by: str | None = None
+    step = 0
+    while (requests or responses) and answered_by is None:
+        step += 1
+        next_requests: list[tuple[str, str, int]] = []
+        next_responses: list[tuple[str, str, str]] = []
+
+        # Respostas que chegam nesta rodada.
+        for sender, receiver, holder in responses:
+            events.append(
+                {"type": "response", "from": sender, "to": receiver, "step": step}
+            )
+            if receiver == origin:
+                if answered_by is None:
+                    answered_by = holder
+            else:
+                next_responses.append((receiver, parent[receiver], holder))
+
+        # Requisicoes que chegam nesta rodada.
+        for sender, receiver, remaining in requests:
+            involved.add(receiver)
+            if receiver in seen:
+                events.append(
+                    {
+                        "type": "request",
+                        "from": sender,
+                        "to": receiver,
+                        "ttl": remaining,
+                        "duplicate": True,
+                        "step": step,
+                    }
+                )
                 continue
-            visited.add(neighbor)
-            parent[neighbor] = node_id
-            involved.add(neighbor)
+
+            seen.add(receiver)
+            parent[receiver] = sender
             events.append(
                 {
                     "type": "request",
-                    "from": node_id,
-                    "to": neighbor,
-                    "ttl": remaining - 1,
+                    "from": sender,
+                    "to": receiver,
+                    "ttl": remaining,
+                    "step": step,
                 }
             )
-            if resource in network.nodes[neighbor].resources:
-                return neighbor
-            queue.append((neighbor, remaining - 1))
-        return None
 
-    found_node = expand(origin, ttl)
-    while found_node is None and queue:
-        node_id, remaining = queue.popleft()
-        found_node = expand(node_id, remaining)
+            if resource in network.nodes[receiver].resources:
+                events.append(
+                    {"type": "found", "node": receiver, "resource": resource}
+                )
+                next_responses.append((receiver, sender, receiver))
+                continue
 
-    if found_node is None:
+            if remaining > 0:
+                for neighbor in sorted(network.nodes[receiver].neighbors):
+                    if neighbor != sender:
+                        next_requests.append((receiver, neighbor, remaining - 1))
+
+        requests = next_requests
+        responses = next_responses
+
+    if answered_by is None:
         return SearchResult(
             algorithm="flooding",
             origin=origin,
@@ -147,28 +208,22 @@ def flooding(
             found=False,
             location=None,
             path=[],
-            nodes_involved=sorted(involved),
+            nodes_involved=sorted(involved, key=_natural),
             events=events,
         )
 
-    # Resposta volta pela arvore de busca ate a origem.
-    events.append({"type": "found", "node": found_node, "resource": resource})
-    chain = [found_node]
+    chain = [answered_by]
     while chain[-1] != origin:
         chain.append(parent[chain[-1]])
-    for child, ancestor in zip(chain, chain[1:]):
-        events.append({"type": "response", "from": child, "to": ancestor})
-
-    path = list(reversed(chain))
     return SearchResult(
         algorithm="flooding",
         origin=origin,
         resource=resource,
         ttl=ttl,
         found=True,
-        location=found_node,
-        path=path,
-        nodes_involved=sorted(involved),
+        location=answered_by,
+        path=list(reversed(chain)),
+        nodes_involved=sorted(involved, key=_natural),
         events=events,
     )
 
@@ -263,7 +318,7 @@ def random_walk(
             found=False,
             location=None,
             path=path,
-            nodes_involved=sorted(involved),
+            nodes_involved=sorted(involved, key=_natural),
             events=events,
         )
 
@@ -280,6 +335,40 @@ def random_walk(
         found=True,
         location=found_node,
         path=path,
-        nodes_involved=sorted(involved),
+        nodes_involved=sorted(involved, key=_natural),
         events=events,
     )
+
+
+ALGORITHMS = {
+    "flooding": flooding,
+    "random_walk": random_walk,
+}
+
+
+def search(
+    network: Network,
+    node_id: str,
+    resource_id: str,
+    ttl: int,
+    algo: str,
+    seed: int | None = None,
+) -> SearchResult:
+    """Ponto de entrada unico de busca, com os parametros do enunciado.
+
+    Valida os parametros e despacha para o algoritmo escolhido.
+    """
+    if algo not in ALGORITHMS:
+        raise ValueError(
+            f"Algoritmo desconhecido: '{algo}'. "
+            f"Use um de: {', '.join(ALGORITHMS)}."
+        )
+    if node_id not in network.nodes:
+        raise ValueError(f"No de origem '{node_id}' nao existe na rede.")
+    try:
+        ttl = int(ttl)
+    except (TypeError, ValueError):
+        raise ValueError(f"TTL invalido: {ttl!r} (use um inteiro >= 0).") from None
+    if ttl < 0:
+        raise ValueError("TTL deve ser maior ou igual a zero.")
+    return ALGORITHMS[algo](network, node_id, resource_id, ttl, seed=seed)

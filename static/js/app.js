@@ -19,12 +19,14 @@ const NODE_STATE = {
 
 const KIND_COLOR = {
   request: "#4da3ff",
+  duplicate: "#ff5d6c",
   backtrack: "#ffb020",
   response: "#3ddc84",
 };
 
 const KIND_TRAIL = {
   request: "rgba(77,163,255,0.5)",
+  duplicate: "rgba(255,93,108,0.45)",
   backtrack: "rgba(255,176,32,0.5)",
   response: "rgba(61,220,132,0.55)",
 };
@@ -43,6 +45,8 @@ const state = {
   token: 0,
   speedMs: 460,
   messages: 0,
+  duplicates: 0,
+  source: null,
   involved: new Set(),
   foundNode: null,
   origin: null,
@@ -94,20 +98,67 @@ async function loadConfigList() {
       select.appendChild(option);
     }
     if (configs.length) {
-      await loadConfig(configs[0].name);
+      // Abre com a rede do exemplo do enunciado, se existir.
+      const preferred = configs.find((cfg) => cfg.name === "enunciado_12.txt") || configs[0];
+      select.value = preferred.name;
+      await loadConfig(preferred.name);
     }
   } catch (error) {
     toast(error.message);
   }
 }
 
+function strictRule() {
+  return $("strictRule").checked;
+}
+
+function showWarnings(data) {
+  if (data.warnings && data.warnings.length) {
+    for (const warning of data.warnings) logLine("info", `Aviso: ${warning}`);
+  }
+}
+
 async function loadConfig(name) {
   try {
-    const data = await api(`/api/config/${encodeURIComponent(name)}`);
+    const strict = strictRule() ? "?strict=1" : "";
+    const data = await api(`/api/config/${encodeURIComponent(name)}${strict}`);
+    state.source = { type: "config", name };
     setNetwork(data.network, data.name);
+    showWarnings(data);
   } catch (error) {
     toast(error.message);
   }
+}
+
+async function uploadConfig(filename, content) {
+  try {
+    const data = await api("/api/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename, content, strict: strictRule() }),
+    });
+    state.source = { type: "upload", filename, content };
+    setNetwork(data.network, data.name);
+    showWarnings(data);
+    toast(`Arquivo "${filename}" lido e validado.`, true);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function onFileChosen(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => uploadConfig(file.name, String(reader.result));
+  reader.readAsText(file);
+  event.target.value = "";
+}
+
+function reloadSource() {
+  if (!state.source) return;
+  if (state.source.type === "config") loadConfig(state.source.name);
+  else if (state.source.type === "upload") uploadConfig(state.source.filename, state.source.content);
 }
 
 async function generateNetwork() {
@@ -117,6 +168,7 @@ async function generateNetwork() {
     min_neighbors: Number($("genMin").value) || 2,
     max_neighbors: Number($("genMax").value) || 3,
     seed: $("genSeed").value === "" ? null : Number($("genSeed").value),
+    strict: strictRule(),
   };
   try {
     const data = await api("/api/generate", {
@@ -124,6 +176,7 @@ async function generateNetwork() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+    state.source = { type: "generated" };
     setNetwork(data.network, "rede gerada");
     toast("Rede aleatoria gerada e validada.", true);
   } catch (error) {
@@ -409,8 +462,9 @@ async function runSearch() {
     node_id: $("originSelect").value,
     resource_id: $("resourceSelect").value,
     ttl: Number($("ttlInput").value) || 0,
-    algorithm: $("algoSelect").value,
+    algo: $("algoSelect").value,
     seed: $("seedInput").value === "" ? null : Number($("seedInput").value),
+    strict: strictRule(),
   };
 
   setStatus("searching", "Executando busca…");
@@ -477,6 +531,15 @@ async function animateEvent(event) {
   const isWalk = state.result && state.result.algorithm === "random_walk";
   switch (event.type) {
     case "request":
+      if (event.duplicate) {
+        await animatePacket(event.from, event.to, "duplicate");
+        state.messages += 1;
+        state.duplicates += 1;
+        state.involved.add(event.to);
+        updateCounterDisplay();
+        logLine("dup", `${event.from} → ${event.to} · duplicada (já recebida, descartada)`);
+        break;
+      }
       await animatePacket(event.from, event.to, "request");
       state.messages += 1;
       state.involved.add(event.to);
@@ -529,6 +592,7 @@ function finalize() {
   const result = state.result;
 
   state.messages = result.messages;
+  state.duplicates = result.duplicate_messages || 0;
   state.involved = new Set(result.nodes_involved);
   updateCounterDisplay();
   $("statLocation").textContent = result.location || "—";
@@ -542,7 +606,8 @@ function finalize() {
   renderPath(result.path, result.found);
   logLine(
     "info",
-    `Fim: ${result.messages} mensagens, ${result.nodes_involved_count} nós envolvidos.`
+    `Fim: ${result.messages} mensagens (${state.duplicates} duplicadas), ` +
+      `${result.nodes_involved_count} nós envolvidos.`
   );
   updatePlayButton();
 }
@@ -573,6 +638,7 @@ function resetResults() {
 
 function resetCounters() {
   state.messages = 0;
+  state.duplicates = 0;
   state.involved = new Set();
   updateCounterDisplay();
 }
@@ -580,6 +646,7 @@ function resetCounters() {
 function updateCounterDisplay() {
   $("statMessages").textContent = state.messages;
   $("statNodes").textContent = state.involved.size;
+  $("statDup").textContent = state.duplicates;
 }
 
 /* ---------------------------------------------------------------------
@@ -698,7 +765,7 @@ function logLine(kind, text) {
 
   const tag = document.createElement("span");
   tag.className = `tag ${kind}`;
-  const tags = { req: "REQ", back: "BACK", resp: "RESP", found: "OK", info: "··" };
+  const tags = { req: "REQ", dup: "DUP", back: "BACK", resp: "RESP", found: "OK", info: "··" };
   tag.textContent = tags[kind] || "··";
 
   const message = document.createElement("span");
@@ -720,6 +787,14 @@ function algoLabel(algo) {
 function bindEvents() {
   $("loadConfigBtn").addEventListener("click", () => loadConfig($("configSelect").value));
   $("randomizeBtn").addEventListener("click", randomizeResources);
+  $("fileInput").addEventListener("change", onFileChosen);
+  $("strictRule").addEventListener("change", () => {
+    if (state.source && state.source.type === "generated") {
+      toast("A regra será aplicada na próxima busca ou rede gerada.", true);
+    } else {
+      reloadSource();
+    }
+  });
   $("generateBtn").addEventListener("click", generateNetwork);
   $("searchBtn").addEventListener("click", runSearch);
   $("resetBtn").addEventListener("click", () => {

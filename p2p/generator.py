@@ -19,21 +19,27 @@ def generate_network(
     max_neighbors: int,
     num_resources: int | None = None,
     seed: int | None = None,
+    strict_degree_rule: bool = False,
 ) -> dict:
-    """Gera e valida uma rede aleatoria, devolvendo o formato canonico."""
+    """Gera e valida uma rede aleatoria, devolvendo o formato canonico.
+
+    ``strict_degree_rule=True`` restringe os limites a 2-3 vizinhos por no.
+    """
     num_nodes = max(3, int(num_nodes))
     min_neighbors = int(min_neighbors)
     max_neighbors = int(max_neighbors)
 
-    if min_neighbors < MIN_NEIGHBORS_RULE:
+    if min_neighbors < 1:
+        raise ValueError("min_neighbors deve ser pelo menos 1 (rede conexa).")
+    if strict_degree_rule and min_neighbors < MIN_NEIGHBORS_RULE:
         raise ValueError(
-            f"min_neighbors deve ser pelo menos {MIN_NEIGHBORS_RULE} "
-            "(regra do trabalho: de 2 a 3 vizinhos)."
+            f"Regra 2-3 ativada: min_neighbors deve ser pelo menos "
+            f"{MIN_NEIGHBORS_RULE}."
         )
-    if max_neighbors > MAX_NEIGHBORS_RULE:
+    if strict_degree_rule and max_neighbors > MAX_NEIGHBORS_RULE:
         raise ValueError(
-            f"max_neighbors deve ser no maximo {MAX_NEIGHBORS_RULE} "
-            "(regra do trabalho: de 2 a 3 vizinhos)."
+            f"Regra 2-3 ativada: max_neighbors deve ser no maximo "
+            f"{MAX_NEIGHBORS_RULE}."
         )
     if max_neighbors < min_neighbors:
         raise ValueError("max_neighbors deve ser maior ou igual a min_neighbors.")
@@ -74,7 +80,7 @@ def generate_network(
             "edges": [sorted(edge) for edge in graph],
         }
 
-        if not Network.from_config(config).validate():
+        if not Network.from_config(config, strict_degree_rule).validate():
             return config
 
     raise ValueError(

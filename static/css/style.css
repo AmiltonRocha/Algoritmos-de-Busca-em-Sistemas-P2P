@@ -105,6 +105,7 @@ body {
 .dot.found { background: var(--green); box-shadow: 0 0 8px var(--green); }
 .dot.req { background: var(--blue); }
 .dot.back { background: var(--amber); }
+.dot.dup { background: var(--red); }
 .dot.resp { background: var(--green); }
 
 /* ---------------- Layout ---------------- */
@@ -595,6 +596,24 @@ select option {
 
 .log-line .tag.req { color: var(--blue); }
 .log-line .tag.back { color: var(--amber); }
+.log-line .tag.dup { color: var(--red); }
+
+.rule-note.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.rule-note.check input {
+  margin-top: 2px;
+}
+
+.file-btn {
+  display: block;
+  text-align: center;
+  cursor: pointer;
+}
 .log-line .tag.resp { color: var(--green); }
 .log-line .tag.found { color: var(--green); }
 .log-line .tag.info { color: var(--purple); }

@@ -1,0 +1,37 @@
+# Rede no formato de texto do enunciado (12 nos, 2 a 4 vizinhos).
+num_nodes: 12
+min_neighbors: 2
+max_neighbors: 4
+resources:
+    n1: r1, r2, r3
+    n2: r4, r5
+    n3: r6, r7
+    n4: r8, r9, r10
+    n5: r11
+    n6: r12, r13
+    n7: r14, r15, r16
+    n8: r17
+    n9: r18, r19
+    n10: r20, r21
+    n11: r22, r23, r24
+    n12: r25
+edges:
+    n1, n2
+    n2, n3
+    n3, n4
+    n4, n5
+    n5, n6
+    n6, n7
+    n7, n8
+    n8, n9
+    n9, n10
+    n10, n11
+    n11, n12
+    n12, n1
+    n1, n7
+    n2, n9
+    n3, n11
+    n4, n8
+    n5, n10
+    n1, n5
+    n6, n12
