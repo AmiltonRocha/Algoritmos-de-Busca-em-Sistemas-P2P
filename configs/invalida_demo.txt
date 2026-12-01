@@ -1,0 +1,24 @@
+# Rede propositalmente INVALIDA, para demonstrar as validacoes:
+#  - n3 tem aresta para ele mesmo
+#  - n5 nao tem recursos
+#  - n6/n7 formam uma particao separada do resto
+#  - n1 tem 4 vizinhos (acima do maximo de 3)
+num_nodes: 7
+min_neighbors: 1
+max_neighbors: 3
+resources:
+    n1: r1
+    n2: r2
+    n3: r3
+    n4: r4
+    n5:
+    n6: r6
+    n7: r7
+edges:
+    n1, n2
+    n1, n3
+    n1, n4
+    n1, n5
+    n2, n3
+    n3, n3
+    n6, n7

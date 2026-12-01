@@ -54,8 +54,11 @@ def normalize_config(raw: dict) -> dict:
             parts = [p.strip() for p in edge.split(",") if p.strip()]
         else:
             parts = [str(p) for p in edge]
-        if len(parts) == 2:
-            edges.append(parts)
+        if len(parts) != 2:
+            raise ValueError(
+                f"Aresta mal formada: {edge!r} (use dois nos, ex.: 'n1, n2')."
+            )
+        edges.append(parts)
 
     # Garante que todo no citado em aresta exista.
     for a, b in edges:
@@ -118,8 +121,7 @@ def parse_txt(text: str) -> dict:
 
         if indent > 0 and section == "edges":
             parts = [p.strip() for p in stripped.split(",") if p.strip()]
-            if len(parts) >= 2:
-                raw["edges"].append([parts[0], parts[1]])
+            raw["edges"].append(parts)
             continue
 
         # Chave de nivel superior: reinicia a secao corrente.
@@ -134,16 +136,27 @@ def parse_txt(text: str) -> dict:
     return raw
 
 
+SUPPORTED_EXTENSIONS = (".json", ".yaml", ".yml", ".txt")
+
+
+def parse_config_text(text: str, filename: str) -> dict:
+    """Interpreta o conteudo de um arquivo conforme a extensao do nome."""
+    ext = os.path.splitext(filename)[1].lower()
+    if ext == ".json":
+        raw = json.loads(text)
+    elif ext in (".yaml", ".yml"):
+        raw = yaml.safe_load(text)
+    elif ext == ".txt":
+        raw = parse_txt(text)
+    else:
+        raise ValueError(
+            f"Extensao de arquivo nao suportada: '{ext}' "
+            f"(use {', '.join(SUPPORTED_EXTENSIONS)})."
+        )
+    return normalize_config(raw)
+
+
 def load_config_file(path: str) -> dict:
     """Le um arquivo (.json/.yaml/.yml/.txt) e devolve o formato canonico."""
-    ext = os.path.splitext(path)[1].lower()
     with open(path, "r", encoding="utf-8") as handle:
-        if ext == ".json":
-            raw = json.load(handle)
-        elif ext in (".yaml", ".yml"):
-            raw = yaml.safe_load(handle)
-        elif ext == ".txt":
-            raw = parse_txt(handle.read())
-        else:
-            raise ValueError(f"Extensao de arquivo nao suportada: {ext}")
-    return normalize_config(raw)
+        return parse_config_text(handle.read(), path)
