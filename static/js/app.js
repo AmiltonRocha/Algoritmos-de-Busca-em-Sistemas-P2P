@@ -39,6 +39,7 @@ const state = {
   index: 0,
   playing: false,
   busy: false,
+  fetching: false,
   token: 0,
   speedMs: 460,
   messages: 0,
@@ -397,6 +398,7 @@ async function runSearch() {
     toast("Carregue uma rede primeiro.");
     return;
   }
+  if (state.fetching) return;
 
   cancelPlayback();
   resetVisuals();
@@ -414,6 +416,7 @@ async function runSearch() {
   setStatus("searching", "Executando busca…");
 
   let result;
+  state.fetching = true;
   try {
     result = await api("/api/search", {
       method: "POST",
@@ -424,6 +427,8 @@ async function runSearch() {
     setStatus("idle", "Aguardando busca");
     toast(error.message);
     return;
+  } finally {
+    state.fetching = false;
   }
 
   state.result = result;
@@ -539,6 +544,7 @@ function finalize() {
     "info",
     `Fim: ${result.messages} mensagens, ${result.nodes_involved_count} nós envolvidos.`
   );
+  updatePlayButton();
 }
 
 function cancelPlayback() {
@@ -583,23 +589,7 @@ function togglePlay() {
   if (state.busy || !state.events.length) return;
 
   if (state.index >= state.events.length) {
-    // Recomeca do zero.
-    cancelPlayback();
-    resetVisuals();
-    resetCounters();
-    state.index = 0;
-    state.foundNode = state.result ? state.result.location : null;
-    state.livePath = state.origin ? [state.origin] : [];
-    if (state.origin) {
-      setNodeState(state.origin, "origin");
-      state.involved.add(state.origin);
-      updateCounterDisplay();
-    }
-    renderPath(state.livePath, false);
-    $("eventLog").innerHTML = "";
-    state.playing = true;
-    updatePlayButton();
-    playLoop(state.token);
+    runSearch();
     return;
   }
 
@@ -648,10 +638,19 @@ function restartAnimation() {
   $("eventLog").innerHTML = "";
   setStatus("searching", "Executando busca…");
   updateProgress();
+  updatePlayButton();
 }
 
 function updatePlayButton() {
-  $("playPauseBtn").textContent = state.playing ? "⏸" : "▶";
+  const btn = $("playPauseBtn");
+  btn.textContent = state.playing ? "⏸" : "▶";
+  if (state.playing) {
+    btn.title = "Pausar";
+  } else if (state.events.length && state.index >= state.events.length) {
+    btn.title = "Nova busca";
+  } else {
+    btn.title = "Continuar";
+  }
 }
 
 function updateProgress() {

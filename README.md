@@ -294,10 +294,11 @@ No random walk, o **backtrack não consome TTL** (é um retorno, não avanço).
    - os nós **visitados** em roxo;
    - o **pacote azul** = requisição, **âmbar** = backtrack, **verde** = resposta;
    - o nó **encontrado** em verde.
-6. **Controles** — use ⏸/▶ (pausar/continuar), **Passo a passo** (avança uma
-   mensagem por clique, ao lado da velocidade), ⟲ (reiniciar) e o controle de
-   **velocidade**. No random walk o **caminho vai aparecendo aos poucos** a cada
-   passo (e diminui quando há backtrack).
+6. **Controles** — ⏸/▶ pausa/continua; **ao terminar, ▶ dispara uma nova busca**
+   (aleatória se a *seed* estiver vazia); ⟲ reinicia a animação da última busca;
+   **Passo a passo** avança uma mensagem por clique, ao lado da velocidade. No
+   random walk o **caminho vai aparecendo aos poucos** a cada passo (e diminui
+   quando há backtrack).
 7. **Resultado** — o painel direito mostra **mensagens trocadas**, **nós
    envolvidos**, **localização** e o **caminho da busca**, além do log detalhado.
 
